@@ -1,0 +1,155 @@
+const PATROL_SPEED = 48;
+const CHASE_SPEED = 92;
+const SIGHT_X = 280;
+const SIGHT_Y = 110;
+
+export default class Enemy extends Phaser.Physics.Arcade.Sprite {
+  constructor(scene, x, y, variant = 0) {
+    super(scene, x, y, "enemy");
+    scene.add.existing(this);
+    scene.physics.add.existing(this);
+
+    this.setOrigin(0.5, 1);
+    this.setDepth(9);
+    this.body.setSize(26, 38);
+    this.body.setOffset(7, 10);
+    this.setTint(0x7bed9f);
+
+    const cycle = Math.max(1, Number(scene.cycle) || 1);
+    this.speedScale = Math.min(1.6, 1 + (cycle - 1) * 0.12);
+
+    this.dir = variant % 2 === 0 ? 1 : -1;
+    this.alive = true;
+    this.stomped = false;
+    this.alerted = false;
+    this.nextJumpAt = 0;
+    this.lastFrameAt = 0;
+    this.frameA = true;
+    this.alertText = null;
+    this.setVelocityX(this.dir * PATROL_SPEED * this.speedScale);
+  }
+
+  update(time) {
+    if (!this.alive) return;
+
+    // Waddle: dua frame kecil supaya goblin terasa hidup.
+    if (time - this.lastFrameAt > 260) {
+      this.lastFrameAt = time;
+      this.frameA = !this.frameA;
+      this.setTexture(this.frameA ? "enemy" : "enemy_b");
+      this.body.setSize(26, 38);
+      this.body.setOffset(7, 10);
+    }
+
+    const onFloor = this.body.blocked.down || this.body.touching.down;
+    const player = this.scene.nearestPlayer
+      ? this.scene.nearestPlayer(this.x, this.y)
+      : this.scene.player;
+    const dx = player ? player.x - this.x : 0;
+    const dy = player ? player.y - this.y : 0;
+    const seesPlayer =
+      player &&
+      !player.isDead &&
+      Math.abs(dx) < SIGHT_X &&
+      Math.abs(dy) < SIGHT_Y &&
+      Math.abs(dx) > 4;
+
+    if (seesPlayer) {
+      if (!this.alerted) {
+        this.alerted = true;
+        this.alert();
+      }
+      this.setTint(0xffb3a7);
+      this.dir = dx > 0 ? 1 : -1;
+      this.setFlipX(this.dir < 0);
+
+      if (onFloor) {
+        const aheadX = this.x + this.dir * 30;
+        const groundAhead = this.scene.hasGroundAt(aheadX, this.body.bottom + 8);
+        const wall = this.dir > 0 ? this.body.blocked.right : this.body.blocked.left;
+
+        // Jangan mengejar turun jurang: berhenti di tepi.
+        if (!groundAhead || wall) {
+          this.setVelocityX(0);
+        } else {
+          this.setVelocityX(this.dir * CHASE_SPEED * this.speedScale);
+        }
+
+        // Lompat kecil kalau player ada sedikit di atas.
+        if (!wall && groundAhead && dy < -45 && dy > -120 && time > this.nextJumpAt) {
+          this.setVelocityY(-430);
+          this.nextJumpAt = time + 1300;
+        }
+      }
+      this.setAngle(Math.sin(time / 90) * 3);
+      return;
+    }
+
+    if (this.alerted) {
+      this.alerted = false;
+      this.clearTint();
+      this.setTint(0x7bed9f);
+    }
+
+    if (!onFloor) return;
+
+    const aheadX = this.x + this.dir * 30;
+    const groundAhead = this.scene.hasGroundAt(aheadX, this.body.bottom + 8);
+    const wall = this.dir > 0 ? this.body.blocked.right : this.body.blocked.left;
+    if (!groundAhead || wall) {
+      this.dir *= -1;
+      this.setFlipX(this.dir < 0);
+    }
+    this.setVelocityX(this.dir * PATROL_SPEED * this.speedScale);
+    this.setAngle(Math.sin(time / 120) * 2.5);
+  }
+
+  alert() {
+    if (this.alertText) this.alertText.destroy();
+    this.alertText = this.scene.add
+      .text(this.x, this.y - 54, "!", {
+        fontFamily: '"Press Start 2P", monospace',
+        fontSize: "14px",
+        color: "#ff6b6b",
+        stroke: "#160b0b",
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5)
+      .setDepth(20);
+    this.scene.tweens.add({
+      targets: this.alertText,
+      y: this.alertText.y - 12,
+      alpha: 0,
+      duration: 650,
+      ease: "Quad.easeOut",
+      onComplete: () => {
+        if (this.alertText) this.alertText.destroy();
+        this.alertText = null;
+      },
+    });
+    this.scene.cameras.main.shake(60, 0.0012);
+  }
+
+  stomp() {
+    if (!this.alive) return false;
+    this.alive = false;
+    this.stomped = true;
+    if (this.alertText) {
+      this.alertText.destroy();
+      this.alertText = null;
+    }
+    this.setTint(0xffffff);
+    this.body.enable = false;
+    this.setAngle(0);
+    this.scene.tweens.add({
+      targets: this,
+      scaleY: 0.18,
+      scaleX: 1.25,
+      alpha: 0,
+      duration: 260,
+      ease: "Quad.easeOut",
+      onComplete: () => this.destroy(),
+    });
+    return true;
+  }
+}

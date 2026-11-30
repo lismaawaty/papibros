@@ -1,0 +1,1513 @@
+import Phaser from "phaser";
+import Player from "../entities/Player.js";
+import Enemy from "../entities/Enemy.js";
+import Boss from "../entities/Boss.js";
+import HUD from "../ui/HUD.js";
+import api from "../systems/api.js";
+import {
+  levelIndexFor,
+  levelByStage,
+  stageForLevelCode,
+  cycleForStage,
+  nextStage,
+} from "../systems/levels.js";
+
+const TS = 40;
+const LEVEL_CODE = "hutan-01";
+const WORLD_W = 2000;
+const GROUND_Y = 500;
+const SKY_W = 960;
+const SKY_H = 540;
+const DEFAULT_THEME = {
+  skyTop: 0x0a1120,
+  skyBottom: 0x1f304e,
+  moonTint: 0xbfd4f5,
+  mountainTint: 0xffffff,
+  treeTint: 0xffffff,
+  fogTint: 0xffffff,
+  ambientTint: 0x2f7d6a,
+};
+
+export default class Game extends Phaser.Scene {
+  constructor() {
+    super("Game");
+  }
+
+  create(data) {
+    const dataStage = data ? Number(data.stage) : NaN;
+    this.stage =
+      Number.isInteger(dataStage) && dataStage >= 1
+        ? dataStage
+        : stageForLevelCode((data && data.levelCode) || LEVEL_CODE);
+    this.cycle = cycleForStage(this.stage);
+    this.levelConfig = levelByStage(this.stage);
+    this.levelCode = this.levelConfig.code;
+    this.levelIndex = levelIndexFor(this.levelCode);
+    this.multiplayer = Boolean(data && data.multiplayer);
+    this.carry = (data && data.carry) || null;
+    this.cutscene = false;
+    this.transitioning = false;
+    this.victory = false;
+    this.finished = false;
+    this.online = Boolean(data && data.online);
+    this.room = this.online ? data.room : null;
+    this.remotePlayers = new Map();
+    this.localNetworkId = null;
+    this.isLocalHost = false;
+    this._lastNetSend = 0;
+    this._roomClosed = false;
+    this._keepRoomOnShutdown = false;
+    this.timer = 0;
+    this.runId = null;
+    this.coinsCount = 0;
+    this.enemies = [];
+    this.solids = [];
+    this.tiles = this.physics.add.staticGroup();
+    this.hazards = this.physics.add.staticGroup();
+    // Defaults grup: kalau tidak diset, Phaser mengembalikan gravity ke true
+    // saat sprite dimasukkan ke group sehingga koin/potion jatuh menembus dunia.
+    this.coins = this.physics.add.group({ allowGravity: false, immovable: true });
+    this.potions = this.physics.add.group({ allowGravity: false, immovable: true });
+    this.playerStart = { x: 120, y: GROUND_Y - 8 };
+    this.checkpoint = { x: this.playerStart.x, y: GROUND_Y };
+    this.quest = {
+      coins: 0,
+      targetCoins: this.levelConfig.coinCount,
+      enemyKills: 0,
+      targetEnemies: this.levelConfig.enemies.length,
+      bossDown: !this.levelConfig.boss,
+      done: false,
+      rewardGiven: false,
+    };
+
+    this.buildLevel();
+
+    this.player = new Player(this, this.playerStart.x, this.playerStart.y);
+    this.players = [this.player];
+    if (this.multiplayer) {
+      this.player2 = new Player(this, this.playerStart.x + 78, this.playerStart.y);
+      this.player2.setTint(0x8fd8ff);
+      this.player2.shadow.setFillStyle(0x123c55, 0.55);
+      this.players.push(this.player2);
+    }
+    if (this.carry) {
+      this.timer = this.carry.time || 0;
+      this.coinsCount = this.carry.coins || 0;
+      this.carry.players.forEach((s, i) => {
+        const p = this.players[i];
+        if (!p || !s) return;
+        p.level = s.level;
+        p.xp = s.xp;
+        p.xpNext = s.xpNext;
+        p.lives = s.lives;
+        p.maxLives = s.maxLives;
+        p.potions = s.potions;
+      });
+    }
+    this.setupPhysics();
+    this.setupInput();
+    this.setupBackdrop();
+    this.hud = new HUD(this);
+    this.hud.setStage(`${this.levelConfig.name} · P${this.cycle}`);
+    this.setupCamera();
+    this.setupAmbience();
+    this.updateHud();
+    if (this.stage > 1 && (this.stage - 1) % 3 === 0) {
+      this.time.delayedCall(450, () => {
+        if (!this.finished && !this.cutscene) {
+          this.hud.flash(`PUTARAN ${this.cycle} — ${this.levelConfig.name}`, 2200);
+        }
+      });
+    }
+    if (this.online && this.room) this.setupOnline();
+
+    this.damageFlash = this.add
+      .rectangle(0, 0, SKY_W, SKY_H, 0xff2d2d, 0.22)
+      .setOrigin(0)
+      .setScrollFactor(0)
+      .setDepth(500)
+      .setAlpha(0)
+      .setBlendMode(Phaser.BlendModes.ADD);
+
+    this.cameras.main.fadeIn(300, 8, 14, 28);
+    api.startRun(this.levelCode).then((run) => { this.runId = run && run.id; }).catch(() => {});
+  }
+
+  /* ---------------- level ---------------- */
+
+  buildLevel() {
+    const cfg = this.levelConfig;
+    for (let x = 0; x < WORLD_W; x += TS) {
+      const inPit = cfg.pits.some(([a, b]) => x >= a && x < b);
+      if (inPit) this.addHazard(x, GROUND_Y);
+      else this.addTile(x, GROUND_Y, "tile_grass");
+    }
+
+    cfg.platforms.forEach(([x, y, n]) => this.addPlatform(x, y, n));
+
+    // Pilar batu: tempat wall-slide / wall-jump opsional.
+    for (let y = 260; y <= 420; y += TS) this.addTile(1500, y, "tile_wall");
+
+    cfg.coins.forEach(([x, y]) => this.addCoin(x, y));
+    cfg.potions.forEach(([x, y]) => this.addPotion(x, y));
+    cfg.enemies.forEach(([x, y], i) => this.enemies.push(new Enemy(this, x, y, i)));
+
+    if (cfg.boss) {
+      this.boss = new Boss(this, cfg.bossX, GROUND_Y);
+      this.enemies.push(this.boss);
+    }
+
+    this.npc = this.add.sprite(250, GROUND_Y, "npc").setOrigin(0.5, 1).setDepth(7);
+    this.npcMark = this.add
+      .text(this.npc.x, this.npc.y - 68, "!", {
+        fontFamily: '"Press Start 2P", monospace',
+        fontSize: "14px",
+        color: "#f6c945",
+        stroke: "#120c04",
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5)
+      .setDepth(20);
+    this.tweens.add({
+      targets: this.npcMark,
+      y: this.npcMark.y - 6,
+      duration: 700,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+
+    this.checkpointSprite = this.physics.add
+      .sprite(980, GROUND_Y, "checkpoint")
+      .setOrigin(0.5, 1)
+      .setImmovable(true)
+      .setDepth(7);
+    this.checkpointSprite.body.setAllowGravity(false);
+    this.checkpointSprite.body.setSize(24, 48);
+    this.checkpointSprite.body.setOffset(3, 8);
+    this.checkpointUsed = false;
+    this.checkpointGlow = this.add
+      .image(988, GROUND_Y - 18, "glow")
+      .setTint(0x7ab8ff)
+      .setAlpha(0.16)
+      .setScale(1.4)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(5);
+    this.tweens.add({
+      targets: this.checkpointGlow,
+      alpha: 0.28,
+      duration: 1300,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+
+    this.goal = this.physics.add
+      .sprite(1880, GROUND_Y, "goal")
+      .setOrigin(0.5, 1)
+      .setImmovable(true)
+      .setDepth(7);
+    this.goal.body.setAllowGravity(false);
+    this.goal.body.setSize(30, 80);
+    this.goal.body.setOffset(13, 10);
+    this.goalGlow = this.add
+      .image(1880, GROUND_Y - 48, "glow")
+      .setTint(0xff7a7a)
+      .setAlpha(0.16)
+      .setScale(2.2)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(5);
+    this.tweens.add({
+      targets: this.goalGlow,
+      alpha: 0.3,
+      scale: 2.45,
+      duration: 1100,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+
+    const props = [
+      ["prop_sign", 300, GROUND_Y, 1],
+      ["prop_bush", 540, GROUND_Y, 1],
+      ["prop_rock", 900, GROUND_Y, 1],
+      ["prop_mushroom", 930, GROUND_Y, 1],
+      ["prop_grass", 180, GROUND_Y, 1],
+      ["prop_grass", 620, GROUND_Y, 1],
+      ["prop_bush", 1180, GROUND_Y, 1.1],
+      ["prop_rock", 1660, GROUND_Y, 1],
+      ["prop_sign", 1780, GROUND_Y, 0.9],
+      ["prop_bush", 1900, GROUND_Y, 1],
+      ["prop_mushroom", 430, 380, 0.9],
+      ["prop_grass", 1280, 280, 0.8],
+      ["prop_rock", 1580, 220, 0.85],
+    ];
+    props.forEach(([key, x, y, scale], i) => {
+      this.add
+        .sprite(x, y, key)
+        .setOrigin(0.5, 1)
+        .setScale(scale)
+        .setFlipX(i % 2 === 0)
+        .setDepth(3);
+    });
+
+    // Beberapa helai rumput di depan karakter untuk rasa kedalaman.
+    [150, 700, 1040, 1450, 1820].forEach((x, i) => {
+      this.add
+        .sprite(x, GROUND_Y + 10, "prop_grass")
+        .setOrigin(0.5, 1)
+        .setScale(1.15)
+        .setAlpha(0.9)
+        .setFlipX(i % 2 === 0)
+        .setDepth(12);
+    });
+
+    this.addLantern(204, GROUND_Y);
+    this.addLantern(1064, GROUND_Y);
+  }
+
+  addLantern(x, y) {
+    this.add.sprite(x, y, "prop_lantern").setOrigin(0.5, 1).setDepth(6);
+    const glow = this.add
+      .image(x, y - 15, "glow")
+      .setTint(0xffc266)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(1.1)
+      .setAlpha(0.2)
+      .setDepth(5);
+    this.tweens.add({
+      targets: glow,
+      alpha: 0.32,
+      duration: 900 + Math.random() * 500,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+  }
+
+  addTile(x, y, key) {
+    const s = this.add.sprite(x + TS / 2, y + TS / 2, key);
+    this.tiles.add(s);
+    this.solids.push({ x, y, w: TS, h: TS });
+  }
+
+  addPlatform(x, y, count) {
+    for (let i = 0; i < count; i++) this.addTile(x + i * TS, y, "tile_platform");
+  }
+
+  addHazard(x, y) {
+    const h = this.add.sprite(x + TS / 2, y + TS / 2, "tile_hazard");
+    this.hazards.add(h);
+  }
+
+  addCoin(x, y) {
+    const c = this.physics.add.sprite(x, y, "coin").setDepth(9);
+    c.setImmovable(true);
+    c.body.setAllowGravity(false);
+    c.body.setCircle(8);
+    c.baseScaleX = 1;
+    c.spin = this.tweens.add({
+      targets: c,
+      scaleX: 0.45,
+      duration: 620 + Math.random() * 260,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+    this.coins.add(c);
+  }
+
+  addPotion(x, y) {
+    const p = this.physics.add.sprite(x, y, "potion").setOrigin(0.5, 1).setDepth(9);
+    p.setImmovable(true);
+    p.body.setAllowGravity(false);
+    p.body.setSize(16, 22);
+    p.body.setOffset(3, 6);
+    p.float = this.tweens.add({
+      targets: p,
+      y: y - 6,
+      duration: 1100,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+    this.potions.add(p);
+  }
+
+  /* ---------------- systems ---------------- */
+
+  setupPhysics() {
+    this.enemies.forEach((e) => this.physics.add.collider(e, this.tiles));
+    this.players.forEach((p) => {
+      this.physics.add.collider(p, this.tiles);
+      this.physics.add.overlap(p, this.hazards, () => this.onHazard(p), null, this);
+      this.physics.add.overlap(p, this.coins, (who, c) => this.collectCoin(c, who), null, this);
+      this.physics.add.overlap(p, this.potions, (who, pot) => this.collectPotion(pot, who), null, this);
+      this.enemies.forEach((e) =>
+        this.physics.add.overlap(p, e, (who, en) => this.onEnemy(who, en), null, this)
+      );
+      this.physics.add.overlap(p, this.checkpointSprite, (who, cp) => this.activateCheckpoint(cp), null, this);
+      this.physics.add.overlap(p, this.goal, () => this.completeLevel(), null, this);
+    });
+  }
+
+  setupInput() {
+    const K = Phaser.Input.Keyboard.KeyCodes;
+    const key = (code) => this.input.keyboard.addKey(code);
+    this.cursors = this.input.keyboard.createCursorKeys();
+    this.keyW = key(K.W);
+    this.keyA = key(K.A);
+    this.keyS = key(K.S);
+    this.keyD = key(K.D);
+    this.keyE = key(K.E);
+    this.keyJ = key(K.J);
+    this.keyK = key(K.K);
+    this.keyF = key(K.F);
+    this.keySpace = key(K.SPACE);
+    this.keyShift = key(K.SHIFT);
+    this.keyX = key(K.X);
+
+    // Pemain 2: panah untuk gerak, M / Numpad0 serang, L / Numpad1 dash,
+    // P / Numpad2 potion. Tombol huruf tetap dipakai untuk laptop tanpa numpad.
+    this.keyM = key(K.M);
+    this.keyNumpad0 = key(K.NUMPAD_ZERO);
+    this.keyL = key(K.L);
+    this.keyNumpad1 = key(K.NUMPAD_ONE);
+    this.keyP = key(K.P);
+    this.keyNumpad2 = key(K.NUMPAD_TWO);
+    this.keyI = key(K.I);
+    this.keyNumpad3 = key(K.NUMPAD_THREE);
+    this.keyO = key(K.O);
+    this.keyNumpad4 = key(K.NUMPAD_FOUR);
+
+    // Player.handleInput hanya membaca .isDown, jadi objek diam ini cukup
+    // untuk mematikan panah pada P1 saat mode 2 pemain.
+    const idle = () => ({ isDown: false });
+    this.noArrows = { left: idle(), right: idle(), up: idle(), down: idle() };
+    this.noWasd = { a: idle(), d: idle() };
+    this.input.keyboard.addCapture("SPACE,UP,DOWN,LEFT,RIGHT");
+
+    this.input.mouse.disableContextMenu();
+    this.input.on("pointerdown", (pointer, currentlyOver) => {
+      if (this.finished || this.cutscene) return;
+      if (currentlyOver && currentlyOver.length) return;
+      if (pointer.rightButtonDown()) this.parry(0);
+      else if (pointer.leftButtonDown()) this.attack(0);
+    });
+  }
+
+  setupCamera() {
+    const cam = this.cameras.main;
+    this.cameraAnchor = this.add.zone(this.player.x, this.player.y, 1, 1);
+    cam.startFollow(this.cameraAnchor, true, 0.12, 0.14);
+    cam.setBounds(0, 0, WORLD_W, SKY_H);
+    cam.setDeadzone(this.multiplayer ? 80 : 120, 80);
+    cam.setFollowOffset(0, 0);
+    cam.setRoundPixels(true);
+  }
+
+  setupBackdrop() {
+    const theme = { ...DEFAULT_THEME, ...(this.levelConfig.theme || {}) };
+    const sky = this.add.graphics().setScrollFactor(0).setDepth(-30);
+    const topColor = Phaser.Display.Color.IntegerToColor(theme.skyTop);
+    const bottomColor = Phaser.Display.Color.IntegerToColor(theme.skyBottom);
+    const top = [topColor.red, topColor.green, topColor.blue];
+    const bottom = [bottomColor.red, bottomColor.green, bottomColor.blue];
+    const bands = 18;
+    const bandH = SKY_H / bands;
+    for (let i = 0; i < bands; i++) {
+      const t = i / (bands - 1);
+      const color = Phaser.Display.Color.GetColor(
+        Math.round(top[0] + (bottom[0] - top[0]) * t),
+        Math.round(top[1] + (bottom[1] - top[1]) * t),
+        Math.round(top[2] + (bottom[2] - top[2]) * t)
+      );
+      sky.fillStyle(color, 1);
+      sky.fillRect(0, i * bandH, SKY_W, bandH + 1);
+    }
+
+    for (let i = 0; i < 70; i++) {
+      const x = Math.random() * SKY_W;
+      const y = Math.random() * 330;
+      sky.fillStyle(0xdfe8ff, 0.25 + Math.random() * 0.6);
+      const s = Math.random() < 0.2 ? 2 : 1;
+      sky.fillRect(x, y, s, s);
+    }
+
+    const moonGlow = this.add
+      .image(600, 142, "glow")
+      .setTint(theme.moonTint)
+      .setScale(3.4)
+      .setAlpha(0.18)
+      .setScrollFactor(0)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(-30);
+    this.add
+      .image(600, 142, "moon")
+      .setScrollFactor(0)
+      .setDepth(-29)
+      .setScale(1.05);
+    this.tweens.add({
+      targets: moonGlow,
+      alpha: 0.27,
+      duration: 3200,
+      yoyo: true,
+      repeat: -1,
+      ease: "Sine.easeInOut",
+    });
+
+    for (let i = 0; i < 12; i++) {
+      const star = this.add
+        .rectangle(
+          Phaser.Math.Between(24, SKY_W - 24),
+          Phaser.Math.Between(16, 300),
+          i % 4 === 0 ? 2 : 1,
+          i % 4 === 0 ? 2 : 1,
+          0xe8f1ff,
+          0.9
+        )
+        .setScrollFactor(0)
+        .setDepth(-29);
+      this.tweens.add({
+        targets: star,
+        alpha: 0.15,
+        duration: Phaser.Math.Between(900, 2600),
+        yoyo: true,
+        repeat: -1,
+        delay: Phaser.Math.Between(0, 1600),
+        ease: "Sine.easeInOut",
+      });
+    }
+
+    this.add
+      .image(300, 430, "glow")
+      .setTint(theme.ambientTint)
+      .setScale(7, 2)
+      .setAlpha(0.16)
+      .setScrollFactor(0)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(-25);
+
+    this.bgMountains = this.add
+      .tileSprite(0, 260, SKY_W, 240, "bg_mountains")
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setTint(theme.mountainTint)
+      .setDepth(-26);
+    this.bgTrees = this.add
+      .tileSprite(0, 300, SKY_W, 200, "bg_trees")
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setTint(theme.treeTint)
+      .setDepth(-24);
+    this.bgFog = this.add
+      .tileSprite(0, 420, SKY_W, 96, "bg_fog")
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setTint(theme.fogTint)
+      .setAlpha(0.85)
+      .setDepth(-18);
+    this.bgClouds = this.add
+      .tileSprite(0, 46, SKY_W, 54, "bg_cloud")
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setAlpha(0.5)
+      .setDepth(-28);
+    this.bgCloudsNear = this.add
+      .tileSprite(0, 112, SKY_W, 54, "bg_cloud")
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setAlpha(0.26)
+      .setTileScale(1.5, 1.2)
+      .setDepth(-27);
+  }
+
+  setupAmbience() {
+    for (let i = 0; i < 18; i++) {
+      const x = 120 + Math.random() * 1780;
+      const y = 300 + Math.random() * 190;
+      const fly = this.add
+        .circle(x, y, Math.random() < 0.25 ? 2 : 1.5, 0xffe27a, 0.7)
+        .setDepth(6);
+      this.tweens.add({
+        targets: fly,
+        x: x + Phaser.Math.Between(-16, 16),
+        y: y + Phaser.Math.Between(-12, 12),
+        alpha: 0.18,
+        duration: Phaser.Math.Between(1200, 2600),
+        yoyo: true,
+        repeat: -1,
+        delay: Math.random() * 1200,
+        ease: "Sine.easeInOut",
+      });
+    }
+
+    this.leafTimer = this.time.addEvent({
+      delay: 900,
+      loop: true,
+      callback: () => {
+        if (this.finished) return;
+        const cam = this.cameras.main;
+        const x = Phaser.Math.Between(cam.scrollX - 30, cam.scrollX + SKY_W + 30);
+        const leaf = this.add
+          .rectangle(x, 70, 4, 7, 0x7aa86b, 0.55)
+          .setDepth(13)
+          .setAngle(Phaser.Math.Between(0, 180));
+        this.tweens.add({
+          targets: leaf,
+          x: x + Phaser.Math.Between(-70, 70),
+          y: SKY_H + 20,
+          angle: leaf.angle + Phaser.Math.Between(-220, 220),
+          duration: Phaser.Math.Between(5000, 8000),
+          ease: "Sine.easeIn",
+          onComplete: () => leaf.destroy(),
+        });
+      },
+    });
+
+    this.time.addEvent({
+      delay: 8200,
+      loop: true,
+      callback: () => {
+        if (this.finished) return;
+        const x = Phaser.Math.Between(160, 700);
+        const y = Phaser.Math.Between(36, 150);
+        const streak = this.add
+          .rectangle(x, y, 30, 2, 0xeaf3ff, 0.85)
+          .setOrigin(0, 0.5)
+          .setRotation(Math.PI / 5.4)
+          .setScrollFactor(0)
+          .setDepth(-29);
+        this.tweens.add({
+          targets: streak,
+          x: x + 150,
+          y: y + 54,
+          alpha: 0,
+          duration: 520,
+          ease: "Quad.easeIn",
+          onComplete: () => streak.destroy(),
+        });
+      },
+    });
+  }
+
+  /* ---------------- online ---------------- */
+
+  setupOnline() {
+    const room = this.room;
+    let snapshot = null;
+    try {
+      snapshot = room.getState ? room.getState() : null;
+    } catch (err) {
+      snapshot = null;
+    }
+    // Net client mengembalikan snapshot terakhir, bukan objek dengan field id.
+    if (snapshot && (snapshot.you || snapshot.id)) {
+      this.localNetworkId = snapshot.you || snapshot.id;
+    } else if (snapshot && Array.isArray(snapshot.players)) {
+      const self = snapshot.players.find((p) => p && p.name === room.username);
+      if (self) this.localNetworkId = self.id;
+    }
+
+    // Net client menyimpan callback onState; setHandler didukung sebagai fallback.
+    this.room.onState = (state) => this.applyNetworkState(state);
+    if (typeof room.setHandler === "function") {
+      room.setHandler((state) => this.applyNetworkState(state));
+    }
+
+    this.roomBadge = this.add
+      .text(12, SKY_H - 22, `ONLINE · ${room.code || ""}`, {
+        fontFamily: "VT323, monospace",
+        fontSize: "16px",
+        color: "#7ff0ff",
+        stroke: "#081120",
+        strokeThickness: 3,
+      })
+      .setScrollFactor(0)
+      .setDepth(120);
+
+    // Room dipakai ulang saat ganti level, jadi hanya tutup saat scene benar-benar keluar.
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      if (!this._keepRoomOnShutdown) this.closeRoom();
+    });
+
+    if (snapshot && Array.isArray(snapshot.players)) this.syncRemoteAvatars(snapshot.players);
+  }
+
+  closeRoom() {
+    if (!this.room || this._roomClosed) return;
+    this._roomClosed = true;
+    try {
+      this.room.close();
+    } catch (err) {
+      // ignore
+    }
+  }
+
+  isLocalNetworkPlayer(p) {
+    if (!p) return true;
+    if (this.localNetworkId !== null && this.localNetworkId !== undefined) {
+      return p.id === this.localNetworkId;
+    }
+    if (this.room && this.room.username && p.name === this.room.username) return true;
+    return false;
+  }
+
+  isKnownStage(stage) {
+    const n = Number(stage);
+    return Number.isInteger(n) && n >= 1 && n <= 999;
+  }
+
+  syncRemoteAvatars(players) {
+    if (!Array.isArray(players)) return;
+    const seen = new Set();
+    for (const info of players) {
+      if (!info || this.isLocalNetworkPlayer(info)) continue;
+      const key = info.id !== undefined && info.id !== null ? `id:${info.id}` : `name:${info.name}`;
+      if (key === "id:" || key === "name:undefined") continue;
+      seen.add(key);
+      let entry = this.remotePlayers.get(key);
+      if (!entry) {
+        // Sprite biasa: tanpa body physics, jadi tidak bertabrakan dengan musuh.
+        const sprite = this.add
+          .sprite(Number(info.x) || 0, Number(info.y) || 0, "player")
+          .setOrigin(0.5, 0.953125)
+          .setScale(0.5)
+          .setTint(0x6ff0ff)
+          .setDepth(9);
+        const label = this.add
+          .text(sprite.x, sprite.y - 72, String(info.name || "PLAYER"), {
+            fontFamily: "VT323, monospace",
+            fontSize: "14px",
+            color: "#a9f6ff",
+            stroke: "#081120",
+            strokeThickness: 3,
+          })
+          .setOrigin(0.5)
+          .setDepth(10);
+        entry = { sprite, label, targetX: sprite.x, targetY: sprite.y };
+        this.remotePlayers.set(key, entry);
+      }
+      entry.targetX = Number(info.x) || 0;
+      entry.targetY = Number(info.y) || 0;
+      entry.sprite.setFlipX(Boolean(info.flip));
+      entry.alive = info.alive !== false;
+      entry.sprite.setAlpha(entry.alive ? 1 : 0.45);
+      entry.label.setAlpha(entry.alive ? 1 : 0.45);
+      const name = String(info.name || "");
+      if (name && entry.label.text !== name) entry.label.setText(name);
+    }
+    for (const [key, entry] of this.remotePlayers) {
+      if (seen.has(key)) continue;
+      entry.sprite.destroy();
+      entry.label.destroy();
+      this.remotePlayers.delete(key);
+    }
+  }
+
+  interpolateRemoteAvatars() {
+    for (const entry of this.remotePlayers.values()) {
+      entry.sprite.x = Phaser.Math.Linear(entry.sprite.x, entry.targetX, 0.35);
+      entry.sprite.y = Phaser.Math.Linear(entry.sprite.y, entry.targetY, 0.35);
+      entry.label.setPosition(entry.sprite.x, entry.sprite.y - 72);
+    }
+  }
+
+  applyNetworkState(state) {
+    if (!state || !this.online || this.finished) return;
+    this.syncRemoteAvatars(state.players);
+
+    if (state.you && this.localNetworkId == null) this.localNetworkId = state.you;
+    if (this.localNetworkId == null && Array.isArray(state.players) && this.room) {
+      const self = state.players.find((p) => p && p.name === this.room.username);
+      if (self) this.localNetworkId = self.id;
+    }
+
+    // Tanpa id lokal yang cocok, client tidak pernah menganggap dirinya host.
+    this.isLocalHost =
+      this.localNetworkId !== null && state.host !== undefined
+        ? state.host === this.localNetworkId
+        : false;
+
+    const stage = Number(state.stage);
+    if (
+      !this.isLocalHost &&
+      !this.transitioning &&
+      this.isKnownStage(stage) &&
+      stage !== this.stage
+    ) {
+      this.transitioning = true;
+      this._keepRoomOnShutdown = true;
+      this.scene.start("Game", {
+        stage,
+        online: true,
+        room: this.room,
+        multiplayer: false,
+        carry: this.carryStats(),
+      });
+    }
+  }
+
+  updateNetwork(time) {
+    if (!this.online || !this.room) return;
+    this.interpolateRemoteAvatars();
+    if (this.cutscene || this.finished || this.transitioning) return;
+    if (time - this._lastNetSend < 80) return;
+    this._lastNetSend = time;
+    if (typeof this.room.send !== "function") return;
+    this.room.send({
+      x: this.player.x,
+      y: this.player.y,
+      flip: this.player.flipX,
+      stage: this.stage,
+      alive: !this.player.isDead,
+    });
+  }
+
+  /* ---------------- gameplay ---------------- */
+
+  collectCoin(c) {
+    if (!c || !c.active) return;
+    const x = c.x;
+    const y = c.y;
+    if (c.spin) c.spin.remove();
+    c.destroy();
+    this.coinsCount++;
+    this.quest.coins = Math.min(this.quest.targetCoins, this.quest.coins + 1);
+    this.player.gainXp(5);
+    this.spawnBurst(x, y, 0xffd166, 8);
+    this.popText(x, y - 12, "+1", "#ffe27a");
+    this.updateHud();
+    this.checkQuest();
+  }
+
+  collectPotion(pot, who = this.player) {
+    if (!pot || !pot.active) return;
+    if (pot.float) pot.float.remove();
+    const x = pot.x;
+    const y = pot.y;
+    pot.destroy();
+    who.potions++;
+    this.spawnBurst(x, y - 12, 0x49d17d, 9);
+    this.hud.flash("Potion didapat  [E] untuk memakai");
+    this.updateHud();
+  }
+
+  activateCheckpoint(cp) {
+    if (this.checkpointUsed) return;
+    this.checkpointUsed = true;
+    this.checkpoint = { x: cp.x, y: GROUND_Y - 4 };
+    cp.setTint(0xffd166);
+    this.checkpointGlow.setTint(0xffd166);
+    this.spawnBurst(cp.x, cp.y - 26, 0xffd166, 12);
+    this.hud.flash("Checkpoint aktif");
+    this.cameras.main.shake(80, 0.002);
+  }
+
+  onEnemy(p, e) {
+    if (!e || !e.alive) return;
+    if (e.isBoss) {
+      this.damagePlayer(e.x, p, e);
+      return;
+    }
+    const falling = p.body.velocity.y > 40;
+    const above = p.body.bottom <= e.body.top + 20;
+    if (falling && above) {
+      e.stomp();
+      p.bounce();
+      this.coinsCount += 2;
+      this.quest.enemyKills++;
+      p.gainXp(25);
+      this.hitStop(55);
+      this.cameras.main.shake(140, 0.006);
+      this.spawnBurst(e.x, e.y - 18, 0x9be7a0, 12);
+      this.popText(e.x, e.y - 38, "+2 koin", "#9be7a0");
+      this.hud.flash("Goblin tumbang! +25 XP");
+      this.updateHud();
+      this.checkQuest();
+    } else {
+      this.damagePlayer(e.x, p, e);
+    }
+  }
+
+  damagePlayer(sourceX, p = this.player, source = null) {
+    if (p.isParrying && p.isParrying()) {
+      this.onParry(p, source);
+      return;
+    }
+    const result = p.hurt();
+    if (result === "ignored") return;
+    this.updateHud();
+    this.flashDamage();
+    this.cameras.main.shake(210, 0.009);
+    this.hitStop(80);
+    if (result === "dead") {
+      this.finish(true);
+      return;
+    }
+    p.knockback(sourceX);
+    this.hud.flash("HP -1");
+  }
+
+  onHazard(p = this.player) {
+    const result = p.hurt();
+    this.flashDamage();
+    this.cameras.main.shake(180, 0.007);
+    this.hitStop(60);
+    if (result === "dead") {
+      this.finish(true);
+      return;
+    }
+    p.respawn(this.checkpoint.x, this.checkpoint.y);
+    this.hud.flash(result === "hit" ? "HP -1  Kembali ke checkpoint" : "Kembali ke checkpoint");
+    this.updateHud();
+  }
+
+  checkQuest() {
+    if (this.quest.done || this.transitioning) return;
+    const enemiesOk = this.quest.enemyKills >= this.quest.targetEnemies;
+    const coinsOk = this.quest.coins >= this.quest.targetCoins;
+    if (enemiesOk && coinsOk && this.quest.bossDown) {
+      this.quest.done = true;
+      this.quest.rewardGiven = true;
+      this.player.gainXp(100);
+      this.npcMark.setText("✓").setColor("#5ee08a");
+      this.hud.flash("MISI BERHASIL!  +100 XP", 1600);
+      this.cameras.main.flash(220, 80, 120, 60);
+      this.spawnQuestBanner("MISI BERHASIL", "+100 XP");
+      this.updateHud();
+      this.time.delayedCall(1900, () => this.completeLevel());
+    }
+  }
+
+  usePotion(index = 0) {
+    const p = this.players[index] || this.player;
+    if (p.potions <= 0) {
+      this.hud.flash("Tidak ada potion");
+      return;
+    }
+    if (p.lives >= p.maxLives) {
+      this.hud.flash("HP sudah penuh");
+      return;
+    }
+    p.potions--;
+    p.lives = Math.min(p.maxLives, p.lives + 2);
+    this.spawnBurst(p.x, p.y - 30, 0x49d17d, 10);
+    this.hud.flash("+2 HP");
+    this.updateHud();
+  }
+
+  updateHud() {
+    if (!this.hud) return;
+    this.hud.update(
+      this.timer * 1000,
+      this.coinsCount,
+      this.player.lives,
+      this.player.maxLives,
+      this.player.level,
+      this.player.xp,
+      this.player.xpNext,
+      this.player.potions,
+      this.quest,
+      this.player2 || null
+    );
+  }
+
+  updateNpc() {
+    const near = this.nearestPlayer(this.npc.x, this.npc.y);
+    const dist = near
+      ? Phaser.Math.Distance.Between(near.x, near.y, this.npc.x, this.npc.y)
+      : Infinity;
+    if (dist < 96) {
+      const progress = `Progres: ${this.quest.coins}/${this.quest.targetCoins} koin · musuh ${this.quest.enemyKills}/${this.quest.targetEnemies}`;
+      const message = this.quest.done
+        ? "Hutan kembali tenang. Terima kasih, Penjaga!"
+        : `Kumpulkan ${this.quest.targetCoins} koin dan kalahkan semua musuh.\n${progress}`;
+      this.hud.showDialogue("ELDER ROWAN", message);
+    } else {
+      this.hud.hideDialogue();
+    }
+  }
+
+  magnetCoins() {
+    this.coins.children.iterate((c) => {
+      if (!c || !c.active) return;
+      const target = this.nearestPlayer(c.x, c.y);
+      const d = target ? Phaser.Math.Distance.Between(c.x, c.y, target.x, target.y) : Infinity;
+      if (target && d < 150) {
+        const ang = Phaser.Math.Angle.Between(c.x, c.y, target.x, target.y);
+        const speed = 240 + (150 - d) * 1.4;
+        c.setVelocity(Math.cos(ang) * speed, Math.sin(ang) * speed);
+      } else {
+        c.setVelocity(0, 0);
+      }
+    });
+  }
+
+  updateBackdrop(time) {
+    const scrollX = this.cameras.main.scrollX;
+    this.bgMountains.tilePositionX = scrollX * 0.12;
+    this.bgTrees.tilePositionX = scrollX * 0.3 + 24;
+    this.bgFog.tilePositionX = scrollX * 0.52 + time * 0.008;
+    this.bgClouds.tilePositionX = scrollX * 0.05 + time * 0.004;
+    this.bgCloudsNear.tilePositionX = scrollX * 0.09 + time * 0.007;
+  }
+
+  updateCameraLook() {
+    if (this.cameraAnchor) {
+      if (this.multiplayer && this.player2) {
+        this.cameraAnchor.setPosition(
+          (this.player.x + this.player2.x) / 2,
+          (this.player.y + this.player2.y) / 2
+        );
+      } else {
+        this.cameraAnchor.setPosition(this.player.x, this.player.y);
+      }
+    }
+    const ref = this.multiplayer && this.player2 ? this.player2 : this.player;
+    const look = Phaser.Math.Clamp(ref.body.velocity.x * 0.2, -72, 72);
+    this.cameras.main.setFollowOffset(-look, 0);
+  }
+
+  /* ---------------- effects ---------------- */
+
+  hitStop(duration = 60) {
+    if (this._hitStopActive) return;
+    this._hitStopActive = true;
+    this.physics.world.isPaused = true;
+    this.time.delayedCall(duration, () => {
+      this.physics.world.isPaused = false;
+      this._hitStopActive = false;
+    });
+  }
+
+  flashDamage() {
+    this.damageFlash.setAlpha(0);
+    this.tweens.add({
+      targets: this.damageFlash,
+      alpha: 0.22,
+      duration: 60,
+      yoyo: true,
+      hold: 40,
+      ease: "Quad.easeOut",
+    });
+  }
+
+  spawnBurst(x, y, color, count = 8) {
+    for (let i = 0; i < count; i++) {
+      const size = Phaser.Math.Between(2, 4);
+      const p = this.add.rectangle(x, y, size, size, color, 0.9).setDepth(11);
+      const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+      const dist = Phaser.Math.Between(18, 44);
+      this.tweens.add({
+        targets: p,
+        x: x + Math.cos(angle) * dist,
+        y: y + Math.sin(angle) * dist + 8,
+        alpha: 0,
+        scale: 0.3,
+        duration: Phaser.Math.Between(240, 420),
+        ease: "Quad.easeOut",
+        onComplete: () => p.destroy(),
+      });
+    }
+  }
+
+  popText(x, y, text, color = "#f6c945") {
+    const t = this.add
+      .text(x, y, text, {
+        fontFamily: "VT323, monospace",
+        fontSize: "20px",
+        color,
+        stroke: "#081120",
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setDepth(20);
+    this.tweens.add({
+      targets: t,
+      y: y - 34,
+      alpha: 0,
+      duration: 620,
+      ease: "Quad.easeOut",
+      onComplete: () => t.destroy(),
+    });
+  }
+
+  spawnQuestBanner(titleText = "QUEST SELESAI", subText = "+100 XP") {
+    const box = this.add.container(SKY_W / 2, 188).setScrollFactor(0).setDepth(320).setScale(0.7).setAlpha(0);
+    const bg = this.add
+      .rectangle(0, 0, 430, 70, 0x081120, 0.94)
+      .setOrigin(0.5)
+      .setStrokeStyle(2, 0x49d17d);
+    const title = this.add
+      .text(0, -12, titleText, {
+        fontFamily: '"Press Start 2P", monospace',
+        fontSize: "12px",
+        color: "#5ee08a",
+      })
+      .setOrigin(0.5);
+    const sub = this.add
+      .text(0, 16, subText, {
+        fontFamily: "VT323, monospace",
+        fontSize: "22px",
+        color: "#f6c945",
+      })
+      .setOrigin(0.5);
+    box.add([bg, title, sub]);
+    this.tweens.add({ targets: box, alpha: 1, scale: 1, duration: 240, ease: "Back.easeOut" });
+    this.tweens.add({
+      targets: box,
+      alpha: 0,
+      y: 160,
+      delay: 1400,
+      duration: 400,
+      ease: "Quad.easeIn",
+      onComplete: () => box.destroy(),
+    });
+  }
+
+  showLevelUp(level) {
+    const t = this.add
+      .text(SKY_W / 2, 258, `LEVEL UP!  LV ${level}`, {
+        fontFamily: '"Press Start 2P", monospace',
+        fontSize: "16px",
+        color: "#5ee08a",
+        stroke: "#081120",
+        strokeThickness: 6,
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(330)
+      .setScale(0.6);
+    this.tweens.add({ targets: t, scale: 1, duration: 260, ease: "Back.easeOut" });
+    this.tweens.add({
+      targets: t,
+      y: 232,
+      alpha: 0,
+      delay: 1000,
+      duration: 500,
+      ease: "Quad.easeIn",
+      onComplete: () => t.destroy(),
+    });
+    for (let i = 0; i < 26; i++) {
+      const confetti = this.add
+        .rectangle(SKY_W / 2 + Phaser.Math.Between(-140, 140), 278, 4, 7, Phaser.Display.Color.RandomRGB().color, 0.9)
+        .setScrollFactor(0)
+        .setDepth(329)
+        .setAngle(Phaser.Math.Between(0, 180));
+      this.tweens.add({
+        targets: confetti,
+        y: 420,
+        x: confetti.x + Phaser.Math.Between(-60, 60),
+        angle: confetti.angle + Phaser.Math.Between(-180, 180),
+        alpha: 0,
+        duration: Phaser.Math.Between(700, 1300),
+        ease: "Quad.easeIn",
+        onComplete: () => confetti.destroy(),
+      });
+    }
+    this.spawnBurst(this.player.x, this.player.y - 40, 0x5ee08a, 14);
+  }
+
+  /* ---------------- combat / co-op ---------------- */
+
+  nearestPlayer(x, y) {
+    let best = null;
+    let bestD = Infinity;
+    for (const p of this.players || []) {
+      if (!p || p.isDead || !p.active) continue;
+      const d = Phaser.Math.Distance.Squared(x, y, p.x, p.y);
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    return best || this.player;
+  }
+
+  attack(index = 0) {
+    if (this.finished) return;
+    const p = this.players[index] || this.player;
+    if (!p || !p.attack()) return;
+    this.spawnSlash(p);
+    this.cameras.main.shake(60, 0.0016);
+
+    const dir = p.flipX ? -1 : 1;
+    const reach = 64;
+    const box = new Phaser.Geom.Rectangle(
+      dir > 0 ? p.x + 6 : p.x - reach - 6,
+      p.y - 54,
+      reach,
+      48
+    );
+    for (const e of this.enemies) {
+      if (!e || !e.alive) continue;
+      const eb = new Phaser.Geom.Rectangle(e.body.x, e.body.y, e.body.width, e.body.height);
+      if (!Phaser.Geom.Rectangle.Overlaps(box, eb)) continue;
+      if (e.isBoss) {
+        e.hurt(1, "slash");
+        this.hitStop(60);
+        this.spawnBurst(e.x, e.y - 70, 0xf6c945, 10);
+      } else {
+        this.onEnemyAttack(p, e);
+      }
+    }
+  }
+
+  dodge(index = 0, dir = 0) {
+    const p = this.players[index] || this.player;
+    if (!p || !p.dodge(dir)) return;
+    this.spawnBurst(p.x, p.y - 18, 0x9be7ff, 6);
+    this.cameras.main.shake(50, 0.0012);
+  }
+
+  parry(index = 0) {
+    const p = this.players[index] || this.player;
+    if (!p || !p.parry()) return;
+    p.spawnRing(0xf6c945, 14);
+    this.hud.flash("PARRY!");
+  }
+
+  onParry(p, source) {
+    p.parryUntil = 0;
+    p.parryReadyAt = this.time.now + 420;
+    this.hitStop(70);
+    this.cameras.main.flash(120, 255, 224, 150);
+    this.spawnBurst(p.x, p.y - 26, 0xfff0a8, 14);
+    this.hud.flash("PARRY SEMPURNA!");
+    if (source && source.stagger) source.stagger(720);
+    if (source && source.hurt) source.hurt(1, "parry");
+  }
+
+  carryStats() {
+    return {
+      time: this.timer,
+      coins: this.coinsCount,
+      players: this.players.map((p) => ({
+        level: p.level,
+        xp: p.xp,
+        xpNext: p.xpNext,
+        lives: p.lives,
+        maxLives: p.maxLives,
+        potions: p.potions,
+      })),
+    };
+  }
+
+  completeLevel() {
+    if (this.transitioning || this.finished) return;
+    if (!this.quest.done) {
+      if (!this._goalWarnAt || this.time.now - this._goalWarnAt > 1600) {
+        this._goalWarnAt = this.time.now;
+        this.hud.flash("Selesaikan misi dulu!");
+      }
+      return;
+    }
+    // Di room online, host yang menentukan stage. Client lain mengikuti lewat state.
+    if (this.online && !this.isLocalHost) {
+      this.hud.flash("Menunggu host...", 1200);
+      return;
+    }
+    this.transitioning = true;
+    this._keepRoomOnShutdown = true;
+    const next = nextStage(this.stage);
+    this.cameras.main.fadeOut(320, 6, 10, 18);
+    this.time.delayedCall(360, () => {
+      this.scene.start("Game", {
+        stage: next,
+        multiplayer: this.multiplayer,
+        carry: this.carryStats(),
+        online: this.online,
+        room: this.room,
+      });
+    });
+  }
+
+  onBossDefeated() {
+    if (this.quest.bossDown) return;
+    this.cutscene = true;
+    this.playBossCutscene(() => {
+      this.quest.bossDown = true;
+      this.cutscene = false;
+      this.checkQuest();
+    });
+  }
+
+  spawnShockwave(boss, dir) {
+    const wave = this.add
+      .rectangle(boss.x + dir * 48, GROUND_Y - 12, 30, 22, 0xff5f7e, 0.85)
+      .setOrigin(0.5, 1)
+      .setDepth(14);
+    wave.body = null;
+    this.physics.add.existing(wave);
+    wave.body.setAllowGravity(false);
+    wave.body.setSize(30, 22);
+    this.shockwaves = this.shockwaves || [];
+    this.shockwaves.push(wave);
+    // Rectangle bukan Arcade Sprite: method gerak ada di body, bukan di objek.
+    wave.body.setVelocityX(dir * (boss.phase >= 3 ? 380 : 280));
+
+    // Phaser tidak menghapus Collider saat objeknya di-destroy. Tanpa ini,
+    // setiap gelombang meninggalkan 1-2 collider mati yang tetap diproses tiap
+    // frame sampai scene ganti — penyebab utama lag berat di pertarungan bos.
+    const colliders = [];
+    let removed = false;
+    const cleanup = () => {
+      if (removed) return;
+      removed = true;
+      colliders.forEach((c) => c.destroy());
+      colliders.length = 0;
+      Phaser.Utils.Array.Remove(this.shockwaves, wave);
+      wave.destroy();
+    };
+    this.tweens.add({
+      targets: wave,
+      alpha: 0,
+      scaleX: 1.8,
+      duration: 1100,
+      onComplete: cleanup,
+    });
+    this.players.forEach((p) => {
+      colliders.push(
+        this.physics.add.overlap(p, wave, () => {
+          if (removed) return;
+          if (p.isParrying && p.isParrying()) {
+            this.onParry(p, boss);
+          } else {
+            this.damagePlayer(wave.x, p);
+          }
+          cleanup();
+        })
+      );
+    });
+  }
+
+  playBossCutscene(onDone) {
+    const cx = SKY_W / 2;
+    const layer = this.add.container(0, 0).setScrollFactor(0).setDepth(600);
+    const shade = this.add.rectangle(0, 0, SKY_W, SKY_H, 0x04060e, 0.9).setOrigin(0);
+    const glow = this.add
+      .image(cx, 250, "glow")
+      .setTint(0x9b6cff)
+      .setScale(7, 4)
+      .setAlpha(0.25)
+      .setBlendMode(Phaser.BlendModes.ADD);
+    const silhouette = this.add
+      .image(cx, 268, "enemy")
+      .setTint(0x1a1030)
+      .setScale(5.4)
+      .setAlpha(0.95);
+    const line = this.add
+      .text(cx, 402, "", {
+        fontFamily: "VT323, monospace",
+        fontSize: "28px",
+        color: "#e8d8ff",
+        align: "center",
+        stroke: "#04060e",
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5);
+    layer.add([shade, glow, silhouette, line]);
+    layer.setAlpha(0);
+    this.tweens.add({ targets: layer, alpha: 1, duration: 320 });
+
+    const lines = [
+      "RAJA GELAP MENGAMUK...",
+      "GUA BERGETAR, BATU BERHANCUR...",
+      "TAPI PENJAGA ITU TAK MENYERAH.",
+      "DAN RAJA ITU... AKHIRNYA TUMBANG.",
+    ];
+    let i = 0;
+    const show = () => {
+      if (i >= lines.length) {
+        this.tweens.add({
+          targets: layer,
+          alpha: 0,
+          delay: 600,
+          duration: 420,
+          onComplete: () => {
+            layer.destroy();
+            if (onDone) onDone();
+          },
+        });
+        return;
+      }
+      line.setText(lines[i]).setAlpha(0);
+      this.tweens.add({ targets: line, alpha: 1, y: 402 - i * 2, duration: 260 });
+      this.cameras.main.shake(180, 0.004);
+      i++;
+      this.time.delayedCall(950, show);
+    };
+    this.time.delayedCall(420, show);
+  }
+
+  spawnSlash(p) {
+    const dir = p.flipX ? -1 : 1;
+    const arc = this.add
+      .arc(p.x + dir * 26, p.y - 30, 58, 58, dir > 0 ? -62 : 118, dir > 0 ? 62 : 242, false)
+      .setStrokeStyle(4, 0xeaf3ff, 0.95)
+      .setDepth(30)
+      .setScale(0.6);
+    this.tweens.add({
+      targets: arc,
+      scale: 1.22,
+      alpha: 0,
+      angle: dir * 16,
+      duration: 190,
+      ease: "Quad.easeOut",
+      onComplete: () => arc.destroy(),
+    });
+    this.spawnBurst(p.x + dir * 34, p.y - 30, 0xf6c945, 5);
+  }
+
+  onEnemyAttack(p, e) {
+    if (!e.stomp()) return;
+    this.coinsCount += 2;
+    this.quest.enemyKills++;
+    p.gainXp(25);
+    this.hitStop(50);
+    this.cameras.main.shake(150, 0.006);
+    this.spawnBurst(e.x, e.y - 18, 0xf6c945, 12);
+    this.popText(e.x, e.y - 38, "+2 koin", "#ffe27a");
+    this.hud.flash("Serangan kena!  +25 XP");
+    this.updateHud();
+    this.checkQuest();
+  }
+
+  /* ---------------- helpers ---------------- */
+
+  groundYAt(x, y) {
+    let best = SKY_H;
+    for (const s of this.solids) {
+      if (x >= s.x && x <= s.x + s.w && s.y >= y - 6 && s.y < best) best = s.y;
+    }
+    return best;
+  }
+
+  hasGroundAt(x, y) {
+    return this.solids.some(
+      (s) => x >= s.x - 2 && x <= s.x + s.w + 2 && s.y >= y - 26 && s.y <= y + 18
+    );
+  }
+
+  async finish(gameOver = false) {
+    if (this.finished) return;
+    this.finished = true;
+    this.leafTimer.paused = true;
+    this.player.setVelocity(0, 0);
+    this.player.body.enable = false;
+    this.hud.hideDialogue();
+
+    const score = Math.floor(
+      this.coinsCount * 10 + (this.quest.done ? 200 : 0) + Math.max(0, 400 - this.timer * 5)
+    );
+
+    // Run yang gagal tidak dikirim ke leaderboard; hanya run selesai yang sah.
+    const submission =
+      !gameOver && this.runId
+        ? api.finishRun(this.runId, {
+            time_ms: Math.round(this.timer * 1000),
+            coins: this.coinsCount,
+            score,
+          })
+        : Promise.resolve(null);
+
+    if (!gameOver) {
+      this.spawnBurst(this.player.x, this.player.y - 30, 0xffd166, 18);
+      this.cameras.main.flash(180, 255, 230, 150);
+      this.cameras.main.fadeOut(360, 8, 14, 28);
+    } else {
+      this.cameras.main.fadeOut(420, 40, 6, 6);
+    }
+
+    let server = null;
+    let error = null;
+    try {
+      server = await Promise.race([
+        submission,
+        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 1500)),
+      ]);
+    } catch (err) {
+      error = err && err.message ? err.message : String(err);
+    }
+
+    this.time.delayedCall(380, () => {
+      this.scene.start("Result", {
+        gameOver,
+        time: this.timer,
+        coins: this.coinsCount,
+        score,
+        level: this.levelCode,
+        playerLevel: this.player.level,
+        questDone: this.quest.done,
+        livesLeft: this.player.lives,
+        maxLives: this.player.maxLives,
+        multiplayer: this.multiplayer,
+        livesP1: this.player.lives,
+        livesP2: this.player2 ? this.player2.lives : null,
+        victory: Boolean(this.victory),
+        runId: this.runId,
+        server,
+        error,
+      });
+      this.closeRoom();
+    });
+  }
+
+  update(time, delta) {
+    if (this.online) this.updateNetwork(time);
+    if (this.finished || this.cutscene) return;
+    this.timer += delta / 1000;
+    const JD = Phaser.Input.Keyboard.JustDown;
+
+    if (!this.multiplayer) {
+      const jumpJust = JD(this.cursors.up) || JD(this.keyW);
+      const jumpHeld = this.cursors.up.isDown || this.keyW.isDown;
+      const dashJust = JD(this.keyShift) || JD(this.keyX);
+      const downHeld = this.cursors.down.isDown || this.keyS.isDown;
+      this.player.handleInput(this.cursors, { a: this.keyA, d: this.keyD }, jumpJust, jumpHeld, dashJust, downHeld);
+    } else {
+      this.player.handleInput(
+        this.noArrows,
+        { a: this.keyA, d: this.keyD },
+        JD(this.keyW),
+        this.keyW.isDown,
+        JD(this.keyShift) || JD(this.keyX),
+        this.keyS.isDown
+      );
+      this.player2.handleInput(
+        this.cursors,
+        this.noWasd,
+        JD(this.cursors.up),
+        this.cursors.up.isDown,
+        JD(this.keyL) || JD(this.keyNumpad1),
+        this.cursors.down.isDown
+      );
+    }
+
+    if (JD(this.keySpace)) this.dodge(0);
+    if (JD(this.keyJ)) this.attack(0);
+    if (JD(this.keyK)) this.dodge(0);
+    if (JD(this.keyF)) this.parry(0);
+    if (JD(this.keyE)) this.usePotion(0);
+    if (this.multiplayer) {
+      if (JD(this.keyM) || JD(this.keyNumpad0)) this.attack(1);
+      if (JD(this.keyI) || JD(this.keyNumpad3)) this.dodge(1);
+      if (JD(this.keyO) || JD(this.keyNumpad4)) this.parry(1);
+      if (JD(this.keyP) || JD(this.keyNumpad2)) this.usePotion(1);
+    }
+
+    // Boss sudah masuk this.enemies, jangan di-update dua kali per frame.
+    this.enemies.forEach((e) => e.update(time));
+
+    this.updateNpc();
+    this.magnetCoins();
+    this.updateBackdrop(time);
+    this.updateCameraLook();
+    this.updateHud();
+
+    for (const p of this.players) {
+      if (p.y > SKY_H + 120) this.onHazard(p);
+    }
+  }
+}

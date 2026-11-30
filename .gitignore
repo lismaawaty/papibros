@@ -1,0 +1,36 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+
+# Python
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node / Vite
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.vite/
+
+# Logs & temp
+*.log
+*.log.*
+.DS_Store
+Thumbs.db
+
+# Local databases / dumps
+*.sqlite
+*.sqlite3
+*.db
+*.dump

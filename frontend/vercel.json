@@ -1,0 +1,6 @@
+{
+  "rewrites": [
+    { "source": "/room/(.*)", "destination": "/index.html" },
+    { "source": "/ludo", "destination": "/index.html" }
+  ]
+}
