@@ -1,7 +1,7 @@
 # Buat repo GitHub dan push kode. Hanya butuh login browser GitHub CLI.
 # Token tidak pernah ditampilkan atau dikirim ke chat.
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 
