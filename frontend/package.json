@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "mqtt": "^5.16.1",
     "phaser": "^3.87.0"
   },
   "devDependencies": {

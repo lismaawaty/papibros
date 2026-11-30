@@ -1,6 +1,11 @@
+import mqtt from "mqtt";
 import api from "./api.js";
 
 const RECONNECT_DELAY = 500;
+const BROKER = "wss://broker.emqx.io:8084/mqtt";
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const STALE_MS = 4000;
+const START_TTL_MS = 24 * 60 * 60 * 1000;
 let inviteOrigin = null;
 
 function publicEnv(name) {
@@ -8,84 +13,226 @@ function publicEnv(name) {
   return value ? String(value).replace(/\/+$/, "") : "";
 }
 
-function wsOrigin() {
-  const publicWs = publicEnv("VITE_PUBLIC_WS");
-  if (publicWs) return publicWs;
-  const raw = api.base || "http://localhost:8000";
-  const protocol = String(raw).indexOf("https:") === 0 ? "wss:" : "ws:";
-  const host =
-    typeof window !== "undefined" && window.location.hostname
-      ? window.location.hostname
-      : "localhost";
-  return `${protocol}//${host}:8000`;
+function brokerUrl() {
+  return publicEnv("VITE_MQTT_URL") || BROKER;
+}
+
+function newId() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID().replace(/-/g, "");
+  return Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+function newCode() {
+  let code = "";
+  for (let i = 0; i < 6; i++) code += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  return code;
 }
 
 export function createRoomConnection({ code, username, token, onState, onStart, onStatus } = {}) {
   const roomCode = String(code || "").toUpperCase();
   const name = username || "PEMAIN";
+  const clientId = newId();
+  const base = `papibros/room/${roomCode}`;
+  const stateTopic = `${base}/state/+`;
+  const startTopic = `${base}/start`;
+
+  const players = new Map();
+  let started = null;
   let lastState = null;
   let currentStatus = "connecting";
-  let ws = null;
-  let reconnectTimer = null;
-  let closedByUser = false;
-  let retried = false;
+  let closed = false;
+  let startTimer = null;
+  let publishTimer = null;
+  let lastPublish = 0;
+  let client = null;
 
   let connection = null;
+
+  const self = () => ({
+    id: clientId,
+    name,
+    x: 120,
+    y: 500,
+    flip: false,
+    stage: 1,
+    alive: true,
+    joinedAt: Date.now(),
+    ts: Date.now(),
+  });
+  let me = self();
 
   const emitStatus = (value) => {
     currentStatus = value;
     if (typeof onStatus === "function") onStatus(value);
   };
+  let pendingStart = null;
   const emitState = (value) => {
+    lastState = value;
     const handler = (connection && connection.onState) || onState;
     if (typeof handler === "function") handler(value);
   };
   const emitStart = (value) => {
     const handler = (connection && connection.onStart) || onStart;
     if (typeof handler === "function") handler(value);
+    else pendingStart = value;
+  };
+
+  const activePlayers = () => {
+    const now = Date.now();
+    const list = [me];
+    for (const p of players.values()) {
+      if (now - (p.ts || 0) < STALE_MS) list.push(p);
+      else players.delete(p.id);
+    }
+    return list;
+  };
+
+  const hostId = () => {
+    const list = activePlayers().sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+    return list.length ? list[0].id : clientId;
+  };
+
+  const snapshot = () => {
+    const list = activePlayers();
+    const host = hostId();
+    const hostPlayer = list.find((p) => p.id === host) || me;
+    const status = started ? "playing" : list.length >= 2 ? "starting" : "waiting";
+    return {
+      type: "state",
+      host,
+      stage: Number(started && started.stage) || Number(hostPlayer.stage) || 1,
+      status,
+      players: list.map((p) => ({
+        id: p.id,
+        name: p.name,
+        x: p.x,
+        y: p.y,
+        flip: p.flip,
+        stage: p.stage,
+        alive: p.alive !== false,
+      })),
+      you: clientId,
+    };
+  };
+
+  const publishState = () => {
+    if (!client || !client.connected || closed) return;
+    me.ts = Date.now();
+    client.publish(`${base}/state/${clientId}`, JSON.stringify(me), { qos: 0 });
+    lastPublish = me.ts;
+  };
+
+  const publishStart = (stage) => {
+    if (!client || !client.connected || closed) return;
+    started = { stage: Math.max(1, Math.min(999, Number(stage) || 1)), at: Date.now() };
+    client.publish(
+      startTopic,
+      JSON.stringify({ type: "start", stage: started.stage, host: hostId(), at: started.at }),
+      { qos: 1, retain: true }
+    );
+    emitStart({ stage: started.stage, host: hostId() });
+    emitState(snapshot());
+  };
+
+  const maybeAutoStart = () => {
+    if (started || closed) return;
+    if (activePlayers().length < 2) {
+      if (startTimer) {
+        clearTimeout(startTimer);
+        startTimer = null;
+        emitState(snapshot());
+      }
+      return;
+    }
+    if (startTimer) return;
+    emitState(snapshot());
+    startTimer = setTimeout(() => {
+      startTimer = null;
+      if (!started && activePlayers().length >= 2 && hostId() === clientId) {
+        publishStart(hostPlayerStage());
+      }
+    }, 3000);
+  };
+
+  const hostPlayerStage = () => {
+    const host = hostId();
+    const p = host === clientId ? me : players.get(host);
+    return Number(p && p.stage) || 1;
   };
 
   function connect() {
+    if (closed) return;
     emitStatus("connecting");
-    const url = `${wsOrigin()}/ws/rooms/${encodeURIComponent(roomCode)}?token=${encodeURIComponent(token || "")}`;
-    const socket = new WebSocket(url);
-    ws = socket;
-
-    socket.onopen = () => emitStatus("open");
-    socket.onmessage = (event) => {
-      try {
-        const msg = JSON.parse(event.data);
-        if (!msg || typeof msg !== "object") return;
-        if (msg.type === "state") {
-          lastState = msg;
-          if (msg.status) emitStatus(msg.status);
-          emitState(msg);
-        } else if (msg.type === "start") {
-          lastState = {
-            ...(lastState || {}),
-            type: "state",
-            stage: msg.stage,
-            status: "playing",
-            host: msg.host,
-          };
-          emitStatus("playing");
-          emitStart(msg);
-          emitState(lastState);
-        }
-      } catch {}
-    };
-    socket.onerror = () => {};
-    socket.onclose = () => {
+    try {
+      client = mqtt.connect(brokerUrl(), {
+        clientId: `pb_${clientId}`,
+        clean: true,
+        reconnectPeriod: 1000,
+        connectTimeout: 10000,
+        keepalive: 20,
+        protocolVersion: 4,
+      });
+    } catch (err) {
       emitStatus("closed");
-      if (closedByUser || retried) return;
-      retried = true;
-      reconnectTimer = setTimeout(connect, RECONNECT_DELAY);
-    };
+      return;
+    }
+
+    client.on("connect", () => {
+      emitStatus("open");
+      client.subscribe([stateTopic, startTopic], { qos: 1 }, (err) => {
+        if (err) return;
+        publishState();
+        emitState(snapshot());
+      });
+      if (publishTimer) clearInterval(publishTimer);
+      publishTimer = setInterval(() => {
+        publishState();
+        if (!started) maybeAutoStart();
+        else emitState(snapshot());
+      }, 1000);
+    });
+
+    client.on("reconnect", () => emitStatus("connecting"));
+    client.on("offline", () => emitStatus("closed"));
+    client.on("error", () => {});
+
+    client.on("message", (topic, payload) => {
+      let msg;
+      try {
+        msg = JSON.parse(payload.toString());
+      } catch {
+        return;
+      }
+      if (!msg || typeof msg !== "object") return;
+
+      if (topic === startTopic) {
+        if (msg.type !== "start") return;
+        const age = Date.now() - Number(msg.at || 0);
+        if (!Number.isFinite(age) || age < 0 || age > START_TTL_MS) return;
+        if (!started) {
+          started = { stage: Number(msg.stage) || 1, at: Number(msg.at) };
+          emitStart({ stage: started.stage, host: msg.host });
+        }
+        emitState(snapshot());
+        return;
+      }
+
+      if (topic.startsWith(`${base}/state/`)) {
+        const id = msg.id;
+        if (!id || id === clientId) return;
+        players.set(id, { ...msg, id, ts: Date.now() });
+        if (!started) maybeAutoStart();
+        emitState(snapshot());
+      }
+    });
+
+    client.on("close", () => emitStatus("closed"));
   }
 
   connection = {
     code: roomCode,
     username: name,
+    clientId,
     get invite() {
       return inviteLink({ code: roomCode });
     },
@@ -93,41 +240,51 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
       return currentStatus;
     },
     send(state) {
-      if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      ws.send(JSON.stringify(state || {}));
+      if (!state || typeof state !== "object") return;
+      for (const key of ["x", "y", "flip", "stage", "alive"]) {
+        if (state[key] !== undefined) me[key] = state[key];
+      }
+      const now = Date.now();
+      if (now - lastPublish < 80) return;
+      publishState();
     },
     start() {
-      if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      ws.send(JSON.stringify({ type: "start" }));
+      publishStart(hostPlayerStage());
     },
     close() {
-      closedByUser = true;
-      if (reconnectTimer) {
-        clearTimeout(reconnectTimer);
-        reconnectTimer = null;
-      }
-      if (ws) {
+      closed = true;
+      if (startTimer) clearTimeout(startTimer);
+      if (publishTimer) clearInterval(publishTimer);
+      if (client) {
         try {
-          ws.close();
+          client.end(true);
         } catch {}
-        ws = null;
+        client = null;
       }
       emitStatus("closed");
     },
     getState() {
-      return lastState;
+      return lastState || snapshot();
     },
     setHandler(fn) {
       connection.onState = fn;
     },
+    flushStart() {
+      if (pendingStart && connection.onStart) {
+        const value = pendingStart;
+        pendingStart = null;
+        connection.onStart(value);
+      }
+    },
   };
+
+  lastState = snapshot();
   connect();
   return connection;
 }
 
 export async function createRoom(token) {
-  const data = await api.createRoom(token);
-  return { code: data && data.code ? String(data.code).toUpperCase() : "" };
+  return { code: newCode() };
 }
 
 export async function resolveInviteOrigin() {

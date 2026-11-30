@@ -574,7 +574,6 @@ export default class MenuScene extends Phaser.Scene {
     if (!isLoggedIn() || this.busy) return;
     this.busy = true;
     try {
-      await api.roomInfo(code);
       this.connectRoom({ code, isHost: false });
       if (this.message && this.message.active) {
         this.message.setText(`Gabung ROOM ${code}`).setColor(GREEN);
@@ -621,6 +620,7 @@ export default class MenuScene extends Phaser.Scene {
       if (state.status === "playing") this.enterGame(room, state.stage);
     };
     room.onStart = (msg) => this.enterGame(room, msg && msg.stage);
+    if (typeof room.flushStart === "function") room.flushStart();
 
     this.showInvite(room, Boolean(isHost));
     return room;
@@ -751,7 +751,6 @@ export default class MenuScene extends Phaser.Scene {
           this.message.setText("Kode / link room tidak valid").setColor(RED);
           return;
         }
-        await api.roomInfo(parsed.code);
         this.connectRoom({ code: parsed.code, token, username: getUsername() || "PEMAIN", isHost: false });
         if (this.message && this.message.active) {
           this.message.setText(`Gabung ROOM ${parsed.code}`).setColor(GREEN);
