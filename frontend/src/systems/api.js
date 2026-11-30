@@ -27,13 +27,54 @@ export function setUsername(u) {
 export function getUsername() { return username; }
 export function isLoggedIn() { return Boolean(token); }
 
+// Fallback sementara kalau backend cloud belum tersambung.
+// Akun ini hanya berlaku di perangkat ini (localStorage), bukan akun online.
+const LOCAL_USERS = 'pb_local_users';
+
+async function localHash(text) {
+  const bytes = new TextEncoder().encode(String(text || ''));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function readLocalUsers() {
+  try { return JSON.parse(localStorage.getItem(LOCAL_USERS) || '{}'); }
+  catch { return {}; }
+}
+
+export async function localAuth(u, p, mode) {
+  const name = String(u || '').trim();
+  if (!name || !p) throw new Error('Username dan password wajib diisi');
+  const users = readLocalUsers();
+  if (!users.demo) users.demo = { hash: await localHash('demo1234') };
+  const hash = await localHash(p);
+  if (mode === 'register') {
+    if (users[name]) throw new Error('Username sudah dipakai di perangkat ini');
+    users[name] = { hash };
+    localStorage.setItem(LOCAL_USERS, JSON.stringify(users));
+  } else {
+    const user = users[name];
+    if (!user || user.hash !== hash) throw new Error('Username atau password salah');
+  }
+  setToken('local:' + name);
+  setUsername(name);
+  return { access_token: 'local:' + name, username: name };
+}
+
 async function request(path, opts = {}) {
   const { method = 'GET', body, headers = {} } = opts;
   const h = { 'Content-Type': 'application/json', ...headers };
   if (token) h.Authorization = `Bearer ${token}`;
   const init = { method, headers: h };
   if (body) init.body = typeof body === 'string' ? body : JSON.stringify(body);
-  const res = await fetch(`${BASE}${path}`, init);
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, init);
+  } catch (err) {
+    const offline = new Error('Backend belum terhubung. Isi VITE_PUBLIC_API dengan URL server.');
+    offline.code = 'NETWORK';
+    throw offline;
+  }
   let data = null;
   try { data = await res.json(); } catch {}
   if (!res.ok) {

@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { api, isLoggedIn, setToken, setUsername, getUsername, getToken } from "../systems/api.js";
+import { api, isLoggedIn, setToken, setUsername, getUsername, getToken, localAuth } from "../systems/api.js";
 import { createRoom, createRoomConnection, googleSignIn, resolveInviteOrigin } from "../systems/net.js";
 
 const GOLD = "#f6c945";
@@ -511,6 +511,23 @@ export default class MenuScene extends Phaser.Scene {
       this.message.setText("");
       this.create();
     } catch (err) {
+      if (err && err.code === "NETWORK") {
+        try {
+          const res = await localAuth(username, password, mode);
+          setToken(res.access_token);
+          setUsername(res.username);
+          this.busy = false;
+          this.create();
+          if (this.message && this.message.active) {
+            this.message.setText("MODE LOKAL perangkat ini — online butuh server").setColor(GOLD);
+          }
+          return;
+        } catch (localErr) {
+          this.busy = false;
+          this.message.setText(localErr.message).setColor(RED);
+          return;
+        }
+      }
       this.busy = false;
       this.message.setText(err.message).setColor(RED);
     }
