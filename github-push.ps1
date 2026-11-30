@@ -5,30 +5,40 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 
-if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
-    throw "GitHub CLI belum terpasang. Tunggu instalasi selesai lalu jalankan ulang."
+$gh = (Get-Command gh -ErrorAction SilentlyContinue).Source
+if (-not $gh) {
+    foreach ($candidate in @(
+        "$env:ProgramFiles\GitHub CLI\gh.exe",
+        "${env:ProgramFiles(x86)}\GitHub CLI\gh.exe",
+        "$env:LOCALAPPDATA\Programs\GitHub CLI\gh.exe"
+    )) {
+        if (Test-Path $candidate) { $gh = $candidate; break }
+    }
+}
+if (-not $gh) {
+    throw "GitHub CLI belum terpasang. Jalankan: winget install --id GitHub.cli"
 }
 
-gh auth status 2>&1 | Out-Null
+& $gh auth status 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) {
     Write-Host "Buka browser untuk login GitHub..." -ForegroundColor Cyan
-    gh auth login --web --git-protocol https
+    & $gh auth login --web --git-protocol https
     if ($LASTEXITCODE -ne 0) { throw "Login GitHub gagal." }
 }
 
-$user = (gh api user --jq .login).Trim()
+$user = (& $gh api user --jq .login).Trim()
 if (-not $user) { throw "Tidak bisa membaca username GitHub." }
 
 $name = "papibros"
 $full = "$user/$name"
 
 $exists = $true
-gh repo view $full 2>&1 | Out-Null
+& $gh repo view $full 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { $exists = $false }
 
 if (-not $exists) {
     Write-Host "Membuat repo private $full ..." -ForegroundColor Cyan
-    gh repo create $full --private --confirm 2>&1 | Out-Null
+    & $gh repo create $full --private --confirm 2>&1 | Out-Null
 }
 
 $url = "https://github.com/$full.git"
