@@ -2,8 +2,10 @@
 
 Belum punya akun cloud? Ikuti `docs/PANDUAN_DAFTAR_DEPLOY.md` dulu.
 
-Room berjalan di server (Render + Supabase), bukan di komputer pembuat room.
-Komputer host boleh dimatikan; room tetap hidup selama ada pemain di dalamnya.
+Room berjalan di **public MQTT broker**, bukan di komputer pembuat room dan bukan di server sendiri.
+komputer host boleh dimatikan; room tetap hidup selama ada pemain di dalamnya. Tidak butuh akun Render/Supabase untuk main bareng.
+
+Akun saat ini tersimpan per-device (mode lokal). Supabase/Render hanya diperlukan kalau nanti mau akun terpusat + leaderboard server.
 
 ## 1. Link room
 

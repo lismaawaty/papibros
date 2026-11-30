@@ -3,6 +3,9 @@
 Tujuannya: game hidup di cloud, jadi tetap jalan walau laptop pembuat room dimatikan.
 Waktu yang dibutuhkan: sekitar 15–25 menit. Semua gratis.
 
+**Update:** multiplayer online sekarang pakai public MQTT broker, jadi **cukup Vercel + GitHub**.
+Langkah Supabase dan Render di bawah ini **opsional** (untuk akun terpusat & leaderboard server). Render juga sekarang meminta kartu kredit, jadi boleh dilewati.
+
 Aturan penting: **jangan kirim password DB, API token, atau isi `.env` ke chat mana pun.**
 Nilai itu hanya diisi di browser masing-masing layanan.
 
