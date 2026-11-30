@@ -34,3 +34,5 @@ Thumbs.db
 *.sqlite3
 *.db
 *.dump
+render-key.txt
+render-env.txt
