@@ -10,6 +10,12 @@ Komputer host boleh dimatikan; room tetap hidup selama ada pemain di dalamnya.
 Format:
 
 ```text
+https://domain-kamu/ludo?room=C8YMVK
+```
+
+Format lama juga masih jalan:
+
+```text
 https://domain-kamu/room/C8YMVK
 ```
 

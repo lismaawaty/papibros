@@ -158,7 +158,7 @@ export async function resolveInviteOrigin() {
 export function inviteLink({ code } = {}) {
   const origin = publicEnv("VITE_PUBLIC_ORIGIN") || inviteOrigin ||
     (typeof window !== "undefined" ? window.location.origin : "");
-  return `${origin}/room/${encodeURIComponent(String(code || "").toUpperCase())}`;
+  return `${origin}/ludo?room=${encodeURIComponent(String(code || "").toUpperCase())}`;
 }
 
 export async function googleSignIn(idToken) {
