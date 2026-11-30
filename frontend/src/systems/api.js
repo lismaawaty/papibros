@@ -95,7 +95,10 @@ export const api = {
       const data = await request('/auth/google', { method: 'POST', body: { id_token: idToken } });
       return { access_token: data.access_token, token_type: data.token_type, username: data.username };
     } catch (err) {
-      throw new Error(err && err.message ? err.message : String(err));
+      const wrapped = new Error(err && err.message ? err.message : String(err));
+      wrapped.code = err && err.code;
+      wrapped.status = err && err.status;
+      throw wrapped;
     }
   },
   async createRoom(tokenOverride) {
@@ -104,14 +107,20 @@ export const api = {
       const data = await request('/rooms', { method: 'POST', body: {}, headers });
       return { code: data && data.code ? String(data.code).toUpperCase() : '' };
     } catch (err) {
-      throw new Error(err && err.message ? err.message : String(err));
+      const wrapped = new Error(err && err.message ? err.message : String(err));
+      wrapped.code = err && err.code;
+      wrapped.status = err && err.status;
+      throw wrapped;
     }
   },
   async roomInfo(code) {
     try {
       return await request(`/rooms/${encodeURIComponent(String(code || '').toUpperCase())}`);
     } catch (err) {
-      throw new Error(err && err.message ? err.message : String(err));
+      const wrapped = new Error(err && err.message ? err.message : String(err));
+      wrapped.code = err && err.code;
+      wrapped.status = err && err.status;
+      throw wrapped;
     }
   },
   async login(u, p) {
@@ -119,7 +128,10 @@ export const api = {
       const data = await request('/auth/login', { method: 'POST', body: { username: u, password: p } });
       return { access_token: data.access_token, username: data.username || u };
     } catch (err) {
-      throw new Error(err && err.message ? err.message : String(err));
+      const wrapped = new Error(err && err.message ? err.message : String(err));
+      wrapped.code = err && err.code;
+      wrapped.status = err && err.status;
+      throw wrapped;
     }
   },
   async register(u, p) {
@@ -128,7 +140,10 @@ export const api = {
       const data = await request('/auth/login', { method: 'POST', body: { username: u, password: p } });
       return { access_token: data.access_token, username: data.username || u };
     } catch (err) {
-      throw new Error(err && err.message ? err.message : String(err));
+      const wrapped = new Error(err && err.message ? err.message : String(err));
+      wrapped.code = err && err.code;
+      wrapped.status = err && err.status;
+      throw wrapped;
     }
   },
   async levels() {
@@ -139,7 +154,10 @@ export const api = {
       const run = await request('/runs', { method: 'POST', body: { level_code: levelCode } });
       return { id: run.run_id, ...run };
     } catch (err) {
-      throw new Error(err && err.message ? err.message : String(err));
+      const wrapped = new Error(err && err.message ? err.message : String(err));
+      wrapped.code = err && err.code;
+      wrapped.status = err && err.status;
+      throw wrapped;
     }
   },
   async finishRun(runId, payload) {
