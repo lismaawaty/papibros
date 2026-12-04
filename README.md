@@ -1,60 +1,52 @@
-# Papibros MVP
+# PAPIBROS
 
-FastAPI backend + Phaser frontend.
+Pixel platformer multiplayer lintas device. Tiga map berulang, boss tiap level ke-3, room tetap jalan walau laptop pembuatnya mati.
 
-- Main online lintas jaringan: `docs/PANDUAN_MULTIPLAYER.md`
-- Deploy production: Vercel (frontend) + Render (API/WS) + Supabase (Postgres)
+## Teknologi
 
-## Setup database (MySQL lokal)
+| Bagian | Dipakai |
+|---|---|
+| Game | Phaser 3 + JavaScript |
+| Build | Vite |
+| Realtime room | MQTT public broker lewat WebSocket |
+| Akun | Disimpan per-device (localStorage); mode server opsional |
+| Deploy | Vercel |
+| Backend opsional | FastAPI + Supabase Postgres (Render) |
 
-```sql
-CREATE DATABASE db_papibros CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+## Alur main
+
+1. Buka situs → **Daftar / Login** (akun tersimpan di device masing-masing).
+2. Klik **BUAT ROOM ONLINE** → muncul kode 6 karakter.
+3. Klik **SALIN** atau **BAGIKAN WA** → kirim link ke teman.
+4. Teman buka link → daftar/login → otomatis masuk room.
+5. Saat **2 pemain**, game mulai otomatis. Host keluar → pemain lain jadi host, game lanjut.
+6. Stage 1 Hutan → 2 Rawa → 3 Guha + boss → 4 Hutan lagi, seterusnya.
+
+## Alur sistem (singkat)
+
+```text
+[Pemain A] ─┐
+            ├── topic MQTT: papibros/room/KODE ── posisi · stage · start
+[Pemain B] ─┘
+
+Vercel  → menyajikan game (HTML + JS)
+Broker  → menghubungkan pemain tanpa server sendiri
 ```
 
-## Backend
+Tidak ada `localhost` di link room, dan tidak perlu PC host menyala.
 
-```bash
-cd backend
-python -m venv .venv
-.venv\Scripts\activate        # Windows
-pip install -r requirements.txt
-copy .env.example .env        # lalu isi JWT_SECRET
-uvicorn app.main:app --reload --port 8000
+## Link
+
+```text
+https://papibros.vercel.app
+https://papibros.vercel.app/ludo?room=C8YMVK
 ```
 
-- Health: http://localhost:8000/health
-- Swagger: http://localhost:8000/docs
+## Kontrol
 
-## Frontend
+`A/D` jalan · `W`/`↑` lompat · `Space` dodge · klik kiri serang · klik kanan parry.
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+## Detail
 
-Frontend runs at http://localhost:5173.
-
-## Demo account
-
-- Username: `demo`
-- Password: `demo1234`
-
-## Endpoints
-
-- `POST /auth/register`
-- `POST /auth/login`
-- `GET /levels`
-- `POST /runs`
-- `POST /runs/{run_id}/finish`
-- `GET /leaderboard/{level_code}`
-- `POST /rooms`
-- `GET /rooms/{code}`
-- `WS /ws/rooms/{code}`
-- `GET /health`
-
-## Production env
-
-Jangan commit file `.env`. Isi nilai asli hanya di dashboard Render/Vercel.
-Contoh variabel ada di `backend/.env.example` dan `frontend/.env.example`.
-Skema Supabase ada di `database/schema.sql`, konfigurasi deploy di `render.yaml` dan `frontend/vercel.json`.
+- `docs/PANDUAN_MULTIPLAYER.md` — cara main & deploy
+- `docs/PANDUAN_DAFTAR_DEPLOY.md` — daftar akun cloud (opsional)
