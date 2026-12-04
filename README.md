@@ -22,6 +22,24 @@ Pixel platformer multiplayer lintas device. Tiga map berulang, boss tiap level k
 5. Saat **2 pemain**, game mulai otomatis. Host keluar → pemain lain jadi host, game lanjut.
 6. Stage 1 Hutan → 2 Rawa → 3 Guha + boss → 4 Hutan lagi, seterusnya.
 
+## Alur cerita
+
+Seorang petualang tiba di **Hutan Tua** saat malam. Di sana ia bertemu **Elder Rowan**, yang memintanya membersihkan hutan dari musuh dan mengumpulkan koin. Petualang itu lalu bertarung dengan goblin-goblin di platform hutan memakai **serangan, dodge, dan parry**, sambil mengumpulkan koin untuk menyelesaikan misi.
+
+**1. Tujuan besar dan alasan koin dibutuhkan**
+Koin yang berserakan di hutan adalah pecahan **Koin Bulan**, segel kuno yang menjaga Hutan Tua dari kegelapan. Segelnya retak, sehingga makhluk-makhluk jahat bermunculan setiap malam. Elder Rowan butuh koin-koin itu untuk menyegel ulang hutan.
+
+**2. Musuh utama dan bos**
+Goblin hanyalah pasukan awal. Bos Hutan Tua adalah **Raja Goblin Grak**. Dalang di belakangnya adalah **Penyihir Bayangan**, mantan murid Elder Rowan yang ingin menguasai kekuatan bulan.
+
+**3. Level berikutnya**
+Hutan Tua → Gua Kristal → Rawa Berkabut → **Benteng Bulan** (markas Penyihir Bayangan).
+
+**4. Hubungan dengan “Papi Bros”**
+Papi Bros adalah dua bersaudara petualang. Pemain 1 dan pemain 2 (mode 2 player lokal dan room online) adalah kedua saudara itu, yang bertarung bersama.
+
+> Implementasi saat ini memakai 3 map yang berulang — Hutan Tua, Rawa, Guha — dengan bos tiap level ke-3. Gua Kristal dan Benteng Bulan adalah arah cerita untuk level berikutnya.
+
 ## Alur sistem (singkat)
 
 ```text
