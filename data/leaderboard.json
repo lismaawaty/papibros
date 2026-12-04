@@ -26,5 +26,12 @@
     "score": 290,
     "coins": 29,
     "time_ms": 286839
+  },
+  {
+    "name": "laura",
+    "stage": 1,
+    "score": 40,
+    "coins": 4,
+    "time_ms": 196119
   }
 ]
