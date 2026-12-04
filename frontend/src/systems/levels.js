@@ -4,8 +4,8 @@ export const LEVELS = [
     code: "hutan-01",
     name: "HUTAN TUA",
     theme: {
-      skyTop: 0x0a1420,
-      skyBottom: 0x1c3a32,
+      skyTop: 0x03070b,
+      skyBottom: 0x0a1a14,
       moonTint: 0xd6f2cf,
       mountainTint: 0xa8d8b0,
       treeTint: 0xa0e0b0,
@@ -47,8 +47,8 @@ export const LEVELS = [
     code: "hutan-02",
     name: "RAWA BAYANG",
     theme: {
-      skyTop: 0x06141c,
-      skyBottom: 0x123c42,
+      skyTop: 0x02090c,
+      skyBottom: 0x062326,
       moonTint: 0xb8fff0,
       mountainTint: 0x90d8d4,
       treeTint: 0x88e0d4,
@@ -96,8 +96,8 @@ export const LEVELS = [
     code: "hutan-03",
     name: "GUHA RAJA",
     theme: {
-      skyTop: 0x080512,
-      skyBottom: 0x2a1440,
+      skyTop: 0x05020a,
+      skyBottom: 0x180a26,
       moonTint: 0xdcc4ff,
       mountainTint: 0xb8a0d8,
       treeTint: 0xac94d8,
@@ -182,4 +182,41 @@ export function nextStage(stage) {
 
 export function stageForLevelCode(code) {
   return levelIndexFor(code) + 1;
+}
+
+const BOSS_THEMES = {
+  1: { moonTint: 0x9bff8f, mountainTint: 0x355f3a, treeTint: 0x2c6b3c, fogTint: 0x4fbf6a, ambientTint: 0x1f8f4a, accent: 0x7bed9f },
+  2: { moonTint: 0xf2f0d8, mountainTint: 0x62666d, treeTint: 0x4a4e55, fogTint: 0x9aa0a8, ambientTint: 0x555c66, accent: 0xe8e6d9 },
+  3: { moonTint: 0x9bd08f, mountainTint: 0x3c4f2c, treeTint: 0x33451f, fogTint: 0x4a7a3a, ambientTint: 0x2f5a1f, accent: 0x6fbf73 },
+  4: { moonTint: 0x8ff0e0, mountainTint: 0x22605a, treeTint: 0x1c514a, fogTint: 0x2f9a8a, ambientTint: 0x1f7a6a, accent: 0x58d6c7 },
+  5: { moonTint: 0xff6b6b, mountainTint: 0x5a1f24, treeTint: 0x42141a, fogTint: 0x8a1a1a, ambientTint: 0x7a0f0f, accent: 0xff3b2f },
+};
+
+export function themeForStage(stage) {
+  const map = levelByStage(stage);
+  const kind = ((cycleForStage(stage) - 1) % 5) + 1;
+  return { ...(map.theme || {}), ...(BOSS_THEMES[kind] || {}), accent: BOSS_THEMES[kind].accent };
+}
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+export function layoutForStage(stage) {
+  const cfg = levelByStage(stage);
+  const cycle = cycleForStage(stage);
+  const variant = (cycle - 1) % 3;
+  const dx = (variant - 1) * 36;
+  const dy = ((cycle - 1) % 2) * 18;
+  const shift = (list) =>
+    list.map(([x, y, ...rest]) => [clamp(x + dx, 60, 1920), clamp(y + dy, 180, 470), ...rest]);
+  const shiftGround = (list) =>
+    list.map(([a, b]) => [clamp(a + dx, 80, 1880), clamp(b + dx, a + 80, 1920)]);
+
+  return {
+    ...cfg,
+    pits: shiftGround(cfg.pits),
+    platforms: shift(cfg.platforms),
+    coins: shift(cfg.coins),
+    potions: shift(cfg.potions),
+    enemies: shift(cfg.enemies),
+  };
 }

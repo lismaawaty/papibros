@@ -10,6 +10,8 @@ import {
   stageForLevelCode,
   cycleForStage,
   nextStage,
+  themeForStage,
+  layoutForStage,
 } from "../systems/levels.js";
 
 const TS = 40;
@@ -42,6 +44,8 @@ export default class Game extends Phaser.Scene {
     this.cycle = cycleForStage(this.stage);
     this.bossKind = ((this.cycle - 1) % 5) + 1;
     this.levelConfig = levelByStage(this.stage);
+    this.theme = themeForStage(this.stage);
+    this.layout = layoutForStage(this.stage);
     this.levelCode = this.levelConfig.code;
     this.levelIndex = levelIndexFor(this.levelCode);
     this.multiplayer = Boolean(data && data.multiplayer);
@@ -144,7 +148,7 @@ export default class Game extends Phaser.Scene {
   /* ---------------- level ---------------- */
 
   buildLevel() {
-    const cfg = this.levelConfig;
+    const cfg = this.layout;
     for (let x = 0; x < WORLD_W; x += TS) {
       const inPit = cfg.pits.some(([a, b]) => x >= a && x < b);
       if (inPit) this.addHazard(x, GROUND_Y);
@@ -415,7 +419,7 @@ export default class Game extends Phaser.Scene {
   }
 
   setupBackdrop() {
-    const theme = { ...DEFAULT_THEME, ...(this.levelConfig.theme || {}) };
+    const theme = { ...DEFAULT_THEME, ...(this.theme || {}) };
     const sky = this.add.graphics().setScrollFactor(0).setDepth(-30);
     const topColor = Phaser.Display.Color.IntegerToColor(theme.skyTop);
     const bottomColor = Phaser.Display.Color.IntegerToColor(theme.skyBottom);
@@ -528,6 +532,58 @@ export default class Game extends Phaser.Scene {
       .setAlpha(0.26)
       .setTileScale(1.5, 1.2)
       .setDepth(-27);
+
+    // Horor: siluet nisan di kejauhan.
+    const graves = this.add.graphics().setScrollFactor(0).setDepth(-20);
+    graves.fillStyle(0x04060b, 0.62);
+    for (let i = 0; i < 7; i++) {
+      const gx = 60 + i * 150 + (i % 2) * 34;
+      const gy = 360 + (i % 3) * 16;
+      graves.fillRect(gx - 12, gy - 46, 24, 46);
+      graves.fillRect(gx - 18, gy - 53, 36, 10);
+    }
+
+    // Vignette gelap yang makin pekat di pinggir layar.
+    const vignette = this.add.graphics().setScrollFactor(0).setDepth(90);
+    for (let i = 0; i < 8; i++) {
+      const a = 0.05 + i * 0.045;
+      vignette.fillStyle(0x000000, a);
+      vignette.fillRect(0, i * 18, SKY_W, 18);
+      vignette.fillRect(0, SKY_H - (i + 1) * 18, SKY_W, 18);
+      vignette.fillRect(i * 22, 0, 22, SKY_H);
+      vignette.fillRect(SKY_W - (i + 1) * 22, 0, 22, SKY_H);
+    }
+
+    // Border rune mengikuti warna bos putaran ini.
+    const accent = theme.accent || 0xff3b2f;
+    const border = this.add.graphics().setScrollFactor(0).setDepth(91);
+    border.lineStyle(3, accent, 0.5);
+    border.strokeRect(5, 5, SKY_W - 10, SKY_H - 10);
+    border.lineStyle(1, accent, 0.22);
+    border.strokeRect(12, 12, SKY_W - 24, SKY_H - 24);
+    border.fillStyle(accent, 0.6);
+    [[5, 5], [SKY_W - 11, 5], [5, SKY_H - 11], [SKY_W - 11, SKY_H - 11]].forEach(([x, y]) => {
+      border.fillRect(x, y, 6, 6);
+    });
+
+    if (this.levelConfig.boss) {
+      const aura = this.add
+        .image(SKY_W / 2, 250, "glow")
+        .setTint(accent)
+        .setScale(9, 5)
+        .setAlpha(0.12)
+        .setScrollFactor(0)
+        .setDepth(-15)
+        .setBlendMode(Phaser.BlendModes.ADD);
+      this.tweens.add({
+        targets: aura,
+        alpha: 0.22,
+        duration: 1800,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut",
+      });
+    }
   }
 
   setupAmbience() {
