@@ -169,19 +169,13 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
         this.lastHopAt = time + 1500 - this.phase * 220;
       }
 
-      // Raja tulang menembak panah.
-      if (this.kind === 2 && onFloor && time > this.lastShotAt) {
-        this.lastShotAt = time + 1900;
-        this.scene.spawnProjectile({
-          x: this.x + this.dir * 34,
-          y: this.y - 52,
-          vx: this.dir * 330,
-          vy: 0,
-          color: 0xf2f0d8,
-          w: 18,
-          h: 6,
-          source: this,
-          duration: 2000,
+      // Raja tulang menyerang dengan pedang, bukan panah.
+      if (this.kind === 2 && onFloor && time > this.lastShotAt && Math.abs(dx) < 190) {
+        this.lastShotAt = time + 1550;
+        this.scene.spawnSwordSlash(this, this.dir);
+        this.setTintFill(0xffffff);
+        this.scene.time.delayedCall(90, () => {
+          if (this.active && this.alive) this.clearTint();
         });
       }
 

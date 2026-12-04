@@ -1313,6 +1313,51 @@ export default class Game extends Phaser.Scene {
     });
   }
 
+  spawnSwordSlash(boss, dir) {
+    const slash = this.add
+      .rectangle(boss.x + dir * 62, boss.y - 40, 96, 74, 0xe8e6d9, 0.55)
+      .setOrigin(0.5)
+      .setDepth(15);
+    slash.setStrokeStyle(3, 0xffffff, 0.85);
+    this.physics.add.existing(slash);
+    slash.body.setAllowGravity(false);
+    slash.body.setSize(96, 74);
+    slash.body.setImmovable(true);
+    this.spawnBurst(boss.x + dir * 70, boss.y - 40, 0xe8e6d9, 10);
+
+    const colliders = [];
+    let removed = false;
+    const cleanup = () => {
+      if (removed) return;
+      removed = true;
+      colliders.forEach((c) => c.destroy());
+      colliders.length = 0;
+      slash.destroy();
+    };
+    this.tweens.add({
+      targets: slash,
+      alpha: 0,
+      scaleX: 1.25,
+      scaleY: 0.7,
+      duration: 420,
+      ease: "Quad.easeOut",
+      onComplete: cleanup,
+    });
+    this.players.forEach((p) => {
+      colliders.push(
+        this.physics.add.overlap(p, slash, () => {
+          if (removed || !p.active || p.isDead) return;
+          if (p.isParrying && p.isParrying()) {
+            this.onParry(p, boss);
+          } else {
+            this.damagePlayer(slash.x, p, boss);
+          }
+          cleanup();
+        })
+      );
+    });
+  }
+
   spawnProjectile({
     x,
     y,

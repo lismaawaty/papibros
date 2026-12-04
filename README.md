@@ -44,7 +44,7 @@ Papi Bros adalah dua bersaudara petualang. Pemain 1 dan pemain 2 (mode 2 player 
 ## Bos tiap putaran
 
 1. **Raja Goblin Grak** — charge & shockwave.
-2. **Raja Tulang** — panah; minion-nya skeleton archer.
+2. **Raja Tulang** — serangan pedang; minion-nya tetap skeleton archer.
 3. **Raja Zombie** — menyembuh 1 bar tiap 4 detik.
 4. **Raja Slime** — summon minion setiap kali terkena serangan.
 5. **Naga Merah** — adaptif mengikuti gerakan pemain; semburan mematikan tapi bisa di-dodge tepat waktu; hanya bisa dikalahkan lewat **titik lemah di belakang leher**.
