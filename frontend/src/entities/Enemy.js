@@ -8,15 +8,24 @@ const KIND_SPEED = { 1: 1, 2: 1.05, 3: 0.75, 4: 1.15, 5: 1.3 };
 
 export default class Enemy extends Phaser.Physics.Arcade.Sprite {
   constructor(scene, x, y, variant = 0, kind = null) {
-    super(scene, x, y, "enemy");
+    const k = kind || scene.bossKind || 1;
+    const texture = k === 1 ? "minion_goblin" : k === 2 ? "minion_skeleton" : "enemy";
+    super(scene, x, y, texture);
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
-    this.kind = kind || scene.bossKind || 1;
+    this.kind = k;
+    this.customTexture = texture !== "enemy";
     this.setOrigin(0.5, 1);
     this.setDepth(9);
-    this.body.setSize(26, 38);
-    this.body.setOffset(7, 10);
+    this.setScale(this.customTexture ? 0.55 : 1);
+    if (this.customTexture) {
+      this.body.setSize(48, 70);
+      this.body.setOffset(40, 29);
+    } else {
+      this.body.setSize(26, 38);
+      this.body.setOffset(7, 10);
+    }
     this.setTint(KIND_TINT[this.kind] || KIND_TINT[1]);
     this.nextShotAt = 0;
 
@@ -38,7 +47,7 @@ export default class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (!this.alive) return;
 
     // Waddle: dua frame kecil supaya goblin terasa hidup.
-    if (time - this.lastFrameAt > 260) {
+    if (!this.customTexture && time - this.lastFrameAt > 260) {
       this.lastFrameAt = time;
       this.frameA = !this.frameA;
       this.setTexture(this.frameA ? "enemy" : "enemy_b");

@@ -11,19 +11,27 @@ const BOSS_INFO = {
 
 export default class Boss extends Phaser.Physics.Arcade.Sprite {
   constructor(scene, x, y) {
-    super(scene, x, y, "enemy");
+    const cycle = Math.max(1, Number(scene.cycle) || 1);
+    const kind = ((cycle - 1) % 5) + 1;
+    const info = BOSS_INFO[kind];
+    const texture = kind === 1 ? "boss_goblin" : kind === 2 ? "boss_skeleton" : "enemy";
+    super(scene, x, y, texture);
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
-    const cycle = Math.max(1, Number(scene.cycle) || 1);
-    this.kind = ((cycle - 1) % 5) + 1;
-    const info = BOSS_INFO[this.kind];
+    this.kind = kind;
+    this.customTexture = texture !== "enemy";
 
     this.setOrigin(0.5, 1);
-    this.setScale(info.scale);
+    this.setScale(this.customTexture ? 1 : info.scale);
     this.setDepth(12);
-    this.body.setSize(26, 38);
-    this.body.setOffset(7, 10);
+    if (this.customTexture) {
+      this.body.setSize(60, 87);
+      this.body.setOffset(34, 20);
+    } else {
+      this.body.setSize(26, 38);
+      this.body.setOffset(7, 10);
+    }
     this.setTint(info.tint);
 
     this.isBoss = true;
@@ -104,7 +112,7 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
     if (!this.alive) return;
     this.bar.setPosition(this.x, this.y - 118);
 
-    if (time - this.lastFrameAt > 190) {
+    if (!this.customTexture && time - this.lastFrameAt > 190) {
       this.lastFrameAt = time;
       this.frameA = !this.frameA;
       this.setTexture(this.frameA ? "enemy" : "enemy_b");

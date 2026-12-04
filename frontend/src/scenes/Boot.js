@@ -7,6 +7,10 @@ export default class BootScene extends Phaser.Scene {
 
   preload() {
     this.load.image("player", "assets/hero.png");
+    this.load.image("boss_goblin", "assets/goblin bos.png");
+    this.load.image("boss_skeleton", "assets/skeleton bos.png");
+    this.load.image("minion_goblin", "assets/minion goblin.png");
+    this.load.image("minion_skeleton", "assets/minion skeleton.png");
     this.cameras.main.setBackgroundColor("#0b1221");
 
     const { width, height } = this.scale;
