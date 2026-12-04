@@ -1,5 +1,12 @@
 [
   {
+    "name": "laura",
+    "stage": 5,
+    "score": 730,
+    "coins": 73,
+    "time_ms": 231136
+  },
+  {
     "name": "demo",
     "stage": 3,
     "score": 490,
