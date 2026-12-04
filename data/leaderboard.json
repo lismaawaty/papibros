@@ -1,5 +1,12 @@
 [
   {
+    "name": "demo",
+    "stage": 3,
+    "score": 490,
+    "coins": 49,
+    "time_ms": 325233
+  },
+  {
     "name": "zafa",
     "stage": 2,
     "score": 290,
