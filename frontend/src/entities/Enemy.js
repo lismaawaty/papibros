@@ -3,20 +3,25 @@ const CHASE_SPEED = 92;
 const SIGHT_X = 280;
 const SIGHT_Y = 110;
 
+const KIND_TINT = { 1: 0x7bed9f, 2: 0xe8e6d9, 3: 0x6fbf73, 4: 0x58d6c7, 5: 0xff7a7a };
+const KIND_SPEED = { 1: 1, 2: 1.05, 3: 0.75, 4: 1.15, 5: 1.3 };
+
 export default class Enemy extends Phaser.Physics.Arcade.Sprite {
-  constructor(scene, x, y, variant = 0) {
+  constructor(scene, x, y, variant = 0, kind = null) {
     super(scene, x, y, "enemy");
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
+    this.kind = kind || scene.bossKind || 1;
     this.setOrigin(0.5, 1);
     this.setDepth(9);
     this.body.setSize(26, 38);
     this.body.setOffset(7, 10);
-    this.setTint(0x7bed9f);
+    this.setTint(KIND_TINT[this.kind] || KIND_TINT[1]);
+    this.nextShotAt = 0;
 
     const cycle = Math.max(1, Number(scene.cycle) || 1);
-    this.speedScale = Math.min(1.6, 1 + (cycle - 1) * 0.12);
+    this.speedScale = Math.min(1.6, (1 + (cycle - 1) * 0.12) * (KIND_SPEED[this.kind] || 1));
 
     this.dir = variant % 2 === 0 ? 1 : -1;
     this.alive = true;
@@ -80,6 +85,25 @@ export default class Enemy extends Phaser.Physics.Arcade.Sprite {
           this.setVelocityY(-430);
           this.nextJumpAt = time + 1300;
         }
+
+        // Skeleton adalah archer: berhenti di jarak tertentu lalu menembak.
+        if (this.kind === 2 && Math.abs(dx) > 120 && Math.abs(dx) < 360 && time > this.nextShotAt) {
+          this.setVelocityX(0);
+          this.nextShotAt = time + 1700;
+          if (typeof this.scene.spawnProjectile === "function") {
+            this.scene.spawnProjectile({
+              x: this.x + this.dir * 22,
+              y: this.y - 26,
+              vx: this.dir * 280,
+              vy: 0,
+              color: 0xf2f0d8,
+              w: 16,
+              h: 6,
+              source: this,
+              duration: 1800,
+            });
+          }
+        }
       }
       this.setAngle(Math.sin(time / 90) * 3);
       return;
@@ -88,7 +112,7 @@ export default class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (this.alerted) {
       this.alerted = false;
       this.clearTint();
-      this.setTint(0x7bed9f);
+      this.setTint(KIND_TINT[this.kind] || KIND_TINT[1]);
     }
 
     if (!onFloor) return;

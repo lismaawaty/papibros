@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "mqtt": "^5.16.1",
+    "pg": "^8.23.1",
     "phaser": "^3.87.0"
   },
   "devDependencies": {

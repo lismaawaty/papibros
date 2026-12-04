@@ -85,6 +85,84 @@ async function request(path, opts = {}) {
   return data;
 }
 
+import mqtt from "mqtt";
+
+const LB_TOPIC = "papibros/leaderboard";
+const LB_BROKER = "wss://broker.emqx.io:8084/mqtt";
+
+function lbClient() {
+  return mqtt.connect(LB_BROKER, {
+    clientId: "pb_lb_" + Math.random().toString(36).slice(2) + Date.now().toString(36),
+    clean: true,
+    reconnectPeriod: 0,
+    connectTimeout: 8000,
+  });
+}
+
+function readLb() {
+  return new Promise((resolve) => {
+    const c = lbClient();
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      try { c.end(true); } catch {}
+      resolve(value);
+    };
+    c.on("message", (topic, payload) => {
+      if (topic !== LB_TOPIC) return;
+      try { finish(JSON.parse(payload.toString()) || []); }
+      catch { finish([]); }
+    });
+    c.on("connect", () => {
+      c.subscribe(LB_TOPIC, { qos: 1 }, () => {
+        setTimeout(() => finish([]), 3000);
+      });
+    });
+    c.on("error", () => finish([]));
+    setTimeout(() => finish([]), 5000);
+  });
+}
+
+function writeLb(entry) {
+  return new Promise((resolve) => {
+    readLb().then((list) => {
+      const next = [...(Array.isArray(list) ? list : []), entry]
+        .sort((a, b) => (b.score || 0) - (a.score || 0) || (a.time_ms || 0) - (b.time_ms || 0))
+        .slice(0, 10);
+      const c = lbClient();
+      let done = false;
+      const finish = (v) => {
+        if (done) return;
+        done = true;
+        try { c.end(true); } catch {}
+        resolve(v);
+      };
+      c.on("connect", () => {
+        c.publish(LB_TOPIC, JSON.stringify(next), { qos: 1, retain: true }, () => finish({ ok: true }));
+      });
+      c.on("error", () => finish({ ok: false }));
+      setTimeout(() => finish({ ok: false }), 5000);
+    });
+  });
+}
+
+async function siteRequest(path, opts = {}) {
+  const { method = "GET", body } = opts;
+  const origin = typeof window !== "undefined" && window.location ? window.location.origin : "";
+  const init = { method, headers: { "Content-Type": "application/json" } };
+  if (body) init.body = JSON.stringify(body);
+  const res = await fetch(`${origin}${path}`, init);
+  let data = null;
+  try { data = await res.json(); } catch {}
+  if (!res.ok) {
+    const err = new Error(data && data.error ? data.error : `Error ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
 export const api = {
   async networkInfo() {
     try { return await request('/network-info'); }
@@ -164,9 +242,19 @@ export const api = {
     try { return await request(`/runs/${runId}/finish`, { method: 'POST', body: payload }); }
     catch (err) { throw new Error(err && err.message ? err.message : String(err)); }
   },
-  async leaderboard(levelCode) {
-    try { return (await request(`/leaderboard/${levelCode}`)) || []; }
-    catch (err) { throw new Error(err && err.message ? err.message : String(err)); }
+  async leaderboard() {
+    try {
+      const rows = await siteRequest("/api/leaderboard");
+      if (Array.isArray(rows) && rows.length) return rows;
+    } catch {}
+    return readLb();
+  },
+  async submitScore(payload) {
+    try {
+      return await siteRequest("/api/leaderboard", { method: "POST", body: payload });
+    } catch {
+      return writeLb(payload);
+    }
   },
 };
 

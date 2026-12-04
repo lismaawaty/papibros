@@ -3,7 +3,7 @@ import Player from "../entities/Player.js";
 import Enemy from "../entities/Enemy.js";
 import Boss from "../entities/Boss.js";
 import HUD from "../ui/HUD.js";
-import api from "../systems/api.js";
+import api, { getUsername } from "../systems/api.js";
 import {
   levelIndexFor,
   levelByStage,
@@ -40,6 +40,7 @@ export default class Game extends Phaser.Scene {
         ? dataStage
         : stageForLevelCode((data && data.levelCode) || LEVEL_CODE);
     this.cycle = cycleForStage(this.stage);
+    this.bossKind = ((this.cycle - 1) % 5) + 1;
     this.levelConfig = levelByStage(this.stage);
     this.levelCode = this.levelConfig.code;
     this.levelIndex = levelIndexFor(this.levelCode);
@@ -109,6 +110,13 @@ export default class Game extends Phaser.Scene {
     this.setupBackdrop();
     this.hud = new HUD(this);
     this.hud.setStage(`${this.levelConfig.name} · P${this.cycle}`);
+    if (this.boss) {
+      this.time.delayedCall(320, () => {
+        if (!this.finished && this.boss && this.boss.alive) {
+          this.hud.flash(`${this.boss.bossName} MUNCUL!`, 1600);
+        }
+      });
+    }
     this.setupCamera();
     this.setupAmbience();
     this.updateHud();
@@ -130,7 +138,7 @@ export default class Game extends Phaser.Scene {
       .setBlendMode(Phaser.BlendModes.ADD);
 
     this.cameras.main.fadeIn(300, 8, 14, 28);
-    api.startRun(this.levelCode).then((run) => { this.runId = run && run.id; }).catch(() => {});
+    this.runId = null;
   }
 
   /* ---------------- level ---------------- */
@@ -1145,9 +1153,25 @@ export default class Game extends Phaser.Scene {
       const eb = new Phaser.Geom.Rectangle(e.body.x, e.body.y, e.body.width, e.body.height);
       if (!Phaser.Geom.Rectangle.Overlaps(box, eb)) continue;
       if (e.isBoss) {
-        e.hurt(1, "slash");
-        this.hitStop(60);
-        this.spawnBurst(e.x, e.y - 70, 0xf6c945, 10);
+        if (e.kind === 5) {
+          const wx = e.x - e.dir * 36;
+          const wy = e.y - 78;
+          const weak = new Phaser.Geom.Rectangle(wx - 22, wy - 22, 44, 44);
+          const behind = (p.x - e.x) * e.dir < 10;
+          if (behind && Phaser.Geom.Rectangle.Overlaps(box, weak)) {
+            e.hurt(1, "weak");
+            this.hitStop(80);
+            this.spawnBurst(wx, wy, 0xffd166, 16);
+            this.popText(wx, wy - 24, "TITIK LEMAH!", "#ffd166");
+          } else {
+            this.popText(p.x, p.y - 60, "SERANG BELAKANG LEHER!", "#ffb3b3");
+            e.hurt(1, "blocked");
+          }
+        } else {
+          e.hurt(1, "slash");
+          this.hitStop(60);
+          this.spawnBurst(e.x, e.y - 70, 0xf6c945, 10);
+        }
       } else {
         this.onEnemyAttack(p, e);
       }
@@ -1231,6 +1255,82 @@ export default class Game extends Phaser.Scene {
       this.cutscene = false;
       this.checkQuest();
     });
+  }
+
+  spawnProjectile({
+    x,
+    y,
+    vx = 0,
+    vy = 0,
+    color = 0xf2f0d8,
+    w = 16,
+    h = 6,
+    lethal = false,
+    source = null,
+    duration = 1800,
+  }) {
+    const shot = this.add
+      .rectangle(x, y, w, h, color, 0.95)
+      .setDepth(15);
+    this.physics.add.existing(shot);
+    shot.body.setAllowGravity(false);
+    shot.body.setSize(w, h);
+    shot.body.setVelocity(vx, vy);
+
+    const colliders = [];
+    let removed = false;
+    const cleanup = () => {
+      if (removed) return;
+      removed = true;
+      colliders.forEach((c) => c.destroy());
+      colliders.length = 0;
+      shot.destroy();
+    };
+    this.tweens.add({ targets: shot, alpha: 0, duration, onComplete: cleanup });
+
+    this.players.forEach((p) => {
+      colliders.push(
+        this.physics.add.overlap(p, shot, () => {
+          if (removed || !p.active || p.isDead) return;
+          if (p.isParrying && p.isParrying()) {
+            this.onParry(p, source);
+            cleanup();
+            return;
+          }
+          if (lethal) {
+            // Dodge harus tepat: hanya jendela 260 ms setelah Space.
+            if (this.time.now < (p.dodgingUntil || 0)) {
+              this.popText(p.x, p.y - 54, "DODGE!", "#7ff0ff");
+              this.spawnBurst(p.x, p.y - 30, 0x9be7ff, 10);
+              cleanup();
+              return;
+            }
+            p.lives = 0;
+            p.isDead = true;
+            this.flashDamage();
+            this.cameras.main.shake(360, 0.014);
+            this.hud.flash("NAGA MENYEMBUR — MATI!", 1400);
+            cleanup();
+            this.finish(true);
+            return;
+          }
+          this.damagePlayer(shot.x, p, source);
+          cleanup();
+        })
+      );
+    });
+  }
+
+  summonMinion(x, kind = 4) {
+    if (!this.enemies || this.enemies.length > 18) return;
+    const y = this.groundYAt(x, GROUND_Y - 20) - 4;
+    const enemy = new Enemy(this, x, y, this.enemies.length, kind);
+    this.enemies.push(enemy);
+    this.physics.add.collider(enemy, this.tiles);
+    this.players.forEach((p) => {
+      this.physics.add.overlap(p, enemy, (who, en) => this.onEnemy(who, en), null, this);
+    });
+    this.spawnBurst(x, y - 20, 0x58d6c7, 8);
   }
 
   spawnShockwave(boss, dir) {
@@ -1402,15 +1502,14 @@ export default class Game extends Phaser.Scene {
       this.coinsCount * 10 + (this.quest.done ? 200 : 0) + Math.max(0, 400 - this.timer * 5)
     );
 
-    // Run yang gagal tidak dikirim ke leaderboard; hanya run selesai yang sah.
-    const submission =
-      !gameOver && this.runId
-        ? api.finishRun(this.runId, {
-            time_ms: Math.round(this.timer * 1000),
-            coins: this.coinsCount,
-            score,
-          })
-        : Promise.resolve(null);
+    // Setiap akhir run (termasuk kalah) masuk leaderboard Supabase.
+    const submission = api.submitScore({
+      name: getUsername() || "PEMAIN",
+      stage: this.stage,
+      score,
+      coins: this.coinsCount,
+      time_ms: Math.round(this.timer * 1000),
+    });
 
     if (!gameOver) {
       this.spawnBurst(this.player.x, this.player.y - 30, 0xffd166, 18);

@@ -11,6 +11,7 @@ Pixel platformer multiplayer lintas device. Tiga map berulang, boss tiap level k
 | Realtime room | MQTT public broker lewat WebSocket |
 | Akun | Disimpan per-device (localStorage); mode server opsional |
 | Deploy | Vercel |
+| Leaderboard | Supabase Postgres, cadangan GitHub JSON |
 | Backend opsional | FastAPI + Supabase Postgres (Render) |
 
 ## Alur main
@@ -39,6 +40,14 @@ Hutan Tua → Gua Kristal → Rawa Berkabut → **Benteng Bulan** (markas Penyih
 Papi Bros adalah dua bersaudara petualang. Pemain 1 dan pemain 2 (mode 2 player lokal dan room online) adalah kedua saudara itu, yang bertarung bersama.
 
 > Implementasi saat ini memakai 3 map yang berulang — Hutan Tua, Rawa, Guha — dengan bos tiap level ke-3. Gua Kristal dan Benteng Bulan adalah arah cerita untuk level berikutnya.
+
+## Bos tiap putaran
+
+1. **Raja Goblin Grak** — charge & shockwave.
+2. **Raja Tulang** — panah; minion-nya skeleton archer.
+3. **Raja Zombie** — menyembuh 1 bar tiap 4 detik.
+4. **Raja Slime** — summon minion setiap kali terkena serangan.
+5. **Naga Merah** — adaptif mengikuti gerakan pemain; semburan mematikan tapi bisa di-dodge tepat waktu; hanya bisa dikalahkan lewat **titik lemah di belakang leher**.
 
 ## Alur sistem (singkat)
 

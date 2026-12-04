@@ -1,23 +1,36 @@
 const CHARGE_SPEED = [130, 185, 245];
 const SIGHT = 520;
 
+const BOSS_INFO = {
+  1: { name: "RAJA GOBLIN GRAK", tint: 0x8b5cf6, scale: 2.3 },
+  2: { name: "RAJA TULANG", tint: 0xe8e6d9, scale: 2.35 },
+  3: { name: "RAJA ZOMBIE", tint: 0x6fbf73, scale: 2.4 },
+  4: { name: "RAJA SLIME", tint: 0x58d6c7, scale: 2.35 },
+  5: { name: "NAGA MERAH", tint: 0xff4d4d, scale: 2.8 },
+};
+
 export default class Boss extends Phaser.Physics.Arcade.Sprite {
   constructor(scene, x, y) {
     super(scene, x, y, "enemy");
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
+    const cycle = Math.max(1, Number(scene.cycle) || 1);
+    this.kind = ((cycle - 1) % 5) + 1;
+    const info = BOSS_INFO[this.kind];
+
     this.setOrigin(0.5, 1);
-    this.setScale(2.3);
+    this.setScale(info.scale);
     this.setDepth(12);
     this.body.setSize(26, 38);
     this.body.setOffset(7, 10);
-    this.setTint(0x8b5cf6);
+    this.setTint(info.tint);
 
     this.isBoss = true;
-    this.cycle = Math.max(1, Number(scene.cycle) || 1);
-    this.speedScale = Math.min(1.4, 1 + (this.cycle - 1) * 0.08);
-    this.maxHp = 24 + (this.cycle - 1) * 8;
+    this.bossName = info.name;
+    this.cycle = cycle;
+    this.speedScale = Math.min(1.4, 1 + (cycle - 1) * 0.08);
+    this.maxHp = 24 + (cycle - 1) * 8;
     this.hp = this.maxHp;
     this.alive = true;
     this.phase = 1;
@@ -25,11 +38,24 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
     this.staggeredUntil = 0;
     this.lastShockAt = 0;
     this.lastHopAt = 0;
+    this.lastShotAt = 0;
+    this.lastHealAt = 0;
+    this.lastBreathAt = 0;
+    this.nextTurnAt = 0;
+    this.weakGlow = null;
     this.dir = -1;
     this.frameA = true;
     this.lastFrameAt = 0;
 
     this.buildBar();
+    if (this.kind === 5) {
+      this.weakGlow = scene.add
+        .image(this.x - 36, this.y - 78, "glow")
+        .setTint(0xffd166)
+        .setScale(0.8)
+        .setAlpha(0.5)
+        .setDepth(11);
+    }
     this.setVelocityX(-60);
   }
 
@@ -37,14 +63,14 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
     this.bar = this.scene.add.container(this.x, this.y - 118).setDepth(60);
     const bg = this.scene.add
       .rectangle(0, 10, 210, 18, 0x0a0f1c, 0.92)
-      .setStrokeStyle(2, 0x9b6cff);
+      .setStrokeStyle(2, this.kind === 5 ? 0xff6b6b : 0x9b6cff);
     this.bar.add(bg);
     this.bar.add(
       this.scene.add
-        .text(0, -8, "RAJA GELAP", {
+        .text(0, -8, this.bossName, {
           fontFamily: '"Press Start 2P", monospace',
-          fontSize: "9px",
-          color: "#d9b8ff",
+          fontSize: this.kind === 5 ? "8px" : "9px",
+          color: this.kind === 5 ? "#ffb3b3" : "#d9b8ff",
           stroke: "#0a0616",
           strokeThickness: 4,
         })
@@ -96,6 +122,16 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
       this.scene.spawnBurst(this.x, this.y - 60, 0xff5f7e, 18);
     }
 
+    // Raja zombie menyembuhkan 1 bar (1/12 HP) tiap 4 detik.
+    if (this.kind === 3 && time > this.lastHealAt) {
+      this.lastHealAt = time + 4000;
+      if (this.hp < this.maxHp) {
+        this.hp = Math.min(this.maxHp, this.hp + this.maxHp / 12);
+        this.syncBar();
+        this.scene.popText(this.x, this.y - 96, "+1 BAR", "#7bed9f");
+      }
+    }
+
     if (time < this.staggeredUntil) {
       this.setVelocityX(0);
       this.setAngle(Math.sin(time / 45) * 5);
@@ -106,18 +142,75 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
     const target = this.scene.nearestPlayer(this.x, this.y);
     if (!target) return;
     const dx = target.x - this.x;
-    this.dir = dx >= 0 ? 1 : -1;
+    if (this.kind === 5) {
+      // Nagaadaptif: memutar badan pelan supaya pemain bisa menyelinap ke belakang leher.
+      if (time > this.nextTurnAt && this.dir !== (dx >= 0 ? 1 : -1)) {
+        this.dir = dx >= 0 ? 1 : -1;
+        this.nextTurnAt = time + 520;
+      }
+      if (this.weakGlow) {
+        this.weakGlow.setPosition(this.x - this.dir * 36, this.y - 78);
+        this.weakGlow.setAlpha(0.42 + Math.sin(time / 180) * 0.12);
+      }
+    } else {
+      this.dir = dx >= 0 ? 1 : -1;
+    }
     this.setFlipX(this.dir < 0);
 
     const onFloor = this.body.blocked.down || this.body.touching.down;
     if (Math.abs(dx) < SIGHT) {
-      this.setVelocityX(this.dir * this.phaseSpeed);
+      const speed =
+        this.kind === 5
+          ? this.phaseSpeed * (Math.abs(dx) > 360 ? 1.35 : 0.85)
+          : this.phaseSpeed;
+      this.setVelocityX(this.dir * speed);
       if (onFloor && Math.abs(dx) < 170 && time > this.lastHopAt && this.phase >= 2) {
         this.setVelocityY(-560);
         this.lastHopAt = time + 1500 - this.phase * 220;
       }
+
+      // Raja tulang menembak panah.
+      if (this.kind === 2 && onFloor && time > this.lastShotAt) {
+        this.lastShotAt = time + 1900;
+        this.scene.spawnProjectile({
+          x: this.x + this.dir * 34,
+          y: this.y - 52,
+          vx: this.dir * 330,
+          vy: 0,
+          color: 0xf2f0d8,
+          w: 18,
+          h: 6,
+          source: this,
+          duration: 2000,
+        });
+      }
+
+      // Naga merah adaptif: menunda semburan kalau pemain sedang dodge.
+      if (this.kind === 5 && onFloor) {
+        const dodging = this.scene.players.some((p) => time < (p.dodgingUntil || 0));
+        if (dodging && time > this.lastBreathAt - 500) {
+          this.lastBreathAt = time + 500;
+        }
+        if (time > this.lastBreathAt && Math.abs(dx) < 620) {
+          this.lastBreathAt = time + (Math.abs(dx) > 300 ? 2600 : 3400);
+          this.scene.hud.flash("NAGA MENYEMBUR — DODGE!", 900);
+          this.scene.spawnProjectile({
+            x: this.x + this.dir * 40,
+            y: this.y - 56,
+            vx: this.dir * 360,
+            vy: 0,
+            color: 0xff4d1a,
+            w: 30,
+            h: 20,
+            lethal: true,
+            source: this,
+            duration: 2200,
+          });
+        }
+      }
+
       const shockEvery = [0, 4200, 2900, 1900][this.phase];
-      if (onFloor && time > this.lastShockAt && Math.abs(dx) < 420) {
+      if (onFloor && time > this.lastShockAt && Math.abs(dx) < 420 && this.kind !== 5) {
         this.lastShockAt = time + shockEvery;
         this.scene.spawnShockwave(this, this.dir);
       }
@@ -128,6 +221,10 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
 
   hurt(amount = 1, source = "slash") {
     if (!this.alive || this.scene.time.now < this.invulnUntil) return false;
+    if (this.kind === 5 && source !== "weak") {
+      this.scene.popText(this.x, this.y - 96, "KEBAL!", "#ffb3b3");
+      return false;
+    }
     this.hp = Math.max(0, this.hp - amount);
     this.invulnUntil = this.scene.time.now + (source === "parry" ? 120 : 160);
     this.setTintFill(0xffffff);
@@ -136,6 +233,19 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
     });
     this.syncBar();
     this.scene.popText(this.x, this.y - 96, `-${amount}`, "#ff8fa3");
+
+    // Raja slime memanggil minion setiap kali terkena serangan.
+    if (this.kind === 4 && this.hp > 0) {
+      const n = 1 + (this.phase >= 3 ? 1 : 0);
+      for (let i = 0; i < n; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        if (typeof this.scene.summonMinion === "function") {
+          this.scene.summonMinion(this.x + side * (60 + i * 30), 4);
+        }
+      }
+      this.scene.popText(this.x, this.y - 120, "SUMMON!", "#58d6c7");
+    }
+
     if (this.hp <= 0) {
       this.die();
       return true;
@@ -153,9 +263,13 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
     this.alive = false;
     this.body.enable = false;
     this.setVelocity(0, 0);
+    if (this.weakGlow) {
+      this.weakGlow.destroy();
+      this.weakGlow = null;
+    }
     this.scene.spawnBurst(this.x, this.y - 60, 0xf6c945, 30);
     this.scene.cameras.main.shake(420, 0.012);
-    this.scene.hud.flash("RAJA GELAP TUMBANG!");
+    this.scene.hud.flash(`${this.bossName} TUMBANG!`);
     this.scene.tweens.add({
       targets: this,
       alpha: 0,
