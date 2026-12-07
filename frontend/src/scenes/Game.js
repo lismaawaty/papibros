@@ -533,15 +533,7 @@ export default class Game extends Phaser.Scene {
       .setTileScale(1.5, 1.2)
       .setDepth(-27);
 
-    // Horor: siluet nisan di kejauhan.
-    const graves = this.add.graphics().setScrollFactor(0).setDepth(-20);
-    graves.fillStyle(0x04060b, 0.62);
-    for (let i = 0; i < 7; i++) {
-      const gx = 60 + i * 150 + (i % 2) * 34;
-      const gy = 360 + (i % 3) * 16;
-      graves.fillRect(gx - 12, gy - 46, 24, 46);
-      graves.fillRect(gx - 18, gy - 53, 36, 10);
-    }
+    this.setupBossScenery(theme);
 
     // Vignette gelap yang makin pekat di pinggir layar.
     const vignette = this.add.graphics().setScrollFactor(0).setDepth(90);
@@ -583,6 +575,136 @@ export default class Game extends Phaser.Scene {
         repeat: -1,
         ease: "Sine.easeInOut",
       });
+    }
+  }
+
+  setupBossScenery(theme) {
+    const kind = this.bossKind || 1;
+    const accent = theme.accent || 0xff3b2f;
+    const g = this.add.graphics().setScrollFactor(0).setDepth(-20);
+
+    if (kind === 1) {
+      // Hutan goblin: pohon bengkok dan mata hijau mengintip.
+      g.fillStyle(0x03070a, 0.8);
+      for (let i = 0; i < 8; i++) {
+        const x = 30 + i * 132;
+        const h = 90 + (i % 3) * 34;
+        g.fillRect(x, 470 - h, 13, h);
+        g.fillTriangle(x - 22, 470 - h + 22, x + 34, 470 - h + 6, x + 6, 470 - h - 20);
+      }
+      for (let i = 0; i < 6; i++) {
+        const eye = this.add
+          .rectangle(80 + i * 150, 340 + (i % 3) * 22, 5, 4, 0x9bff8f, 0.85)
+          .setScrollFactor(0)
+          .setDepth(-19);
+        this.tweens.add({
+          targets: eye,
+          alpha: 0.1,
+          duration: 500 + i * 90,
+          yoyo: true,
+          repeat: -1,
+        });
+      }
+    } else if (kind === 2) {
+      // Kripta tulang: pilar tinggi dan nyala lilin biru.
+      g.fillStyle(0x080a12, 0.85);
+      for (let i = 0; i < 6; i++) {
+        const x = 54 + i * 168;
+        g.fillRect(x, 246, 26, 224);
+        g.fillRect(x - 14, 234, 54, 16);
+        g.fillTriangle(x - 14, 234, x + 40, 234, x + 13, 206);
+      }
+      for (let i = 0; i < 5; i++) {
+        const flame = this.add
+          .circle(110 + i * 178, 330, 4, 0xcfe8ff, 0.7)
+          .setScrollFactor(0)
+          .setDepth(-19)
+          .setBlendMode(Phaser.BlendModes.ADD);
+        this.tweens.add({
+          targets: flame,
+          alpha: 0.2,
+          scale: 1.5,
+          duration: 700 + i * 110,
+          yoyo: true,
+          repeat: -1,
+        });
+      }
+    } else if (kind === 3) {
+      // Kuburan zombie: nisan miring, salib, dan kabut hijau.
+      g.fillStyle(0x04070a, 0.8);
+      for (let i = 0; i < 8; i++) {
+        const gx = 55 + i * 126 + (i % 2) * 24;
+        const gy = 372 + (i % 3) * 18;
+        if (i % 3 === 0) {
+          g.fillRect(gx - 4, gy - 58, 8, 58);
+          g.fillRect(gx - 18, gy - 44, 36, 8);
+        } else {
+          g.fillRect(gx - 13, gy - 48, 26, 48);
+          g.fillRect(gx - 19, gy - 55, 38, 11);
+        }
+      }
+      const haze = this.add
+        .rectangle(SKY_W / 2, 430, SKY_W, 90, 0x6fbf73, 0.08)
+        .setScrollFactor(0)
+        .setDepth(-19);
+      this.tweens.add({
+        targets: haze,
+        alpha: 0.16,
+        duration: 2400,
+        yoyo: true,
+        repeat: -1,
+      });
+    } else if (kind === 4) {
+      // Rawa slime: kolam asam dan gelembung naik.
+      g.fillStyle(0x03110f, 0.85);
+      g.fillRect(0, 452, SKY_W, 88);
+      g.fillStyle(accent, 0.14);
+      g.fillRect(0, 452, SKY_W, 6);
+      for (let i = 0; i < 12; i++) {
+        const bubble = this.add
+          .circle(40 + i * 80, 500 - (i % 4) * 14, 3 + (i % 3) * 2, accent, 0.3)
+          .setScrollFactor(0)
+          .setDepth(-19);
+        this.tweens.add({
+          targets: bubble,
+          y: bubble.y - 46 - (i % 3) * 16,
+          alpha: 0,
+          duration: 1800 + (i % 4) * 400,
+          repeat: -1,
+          delay: i * 220,
+        });
+      }
+    } else {
+      // Gunung berapi naga: siluet gunung, lava, dan bara api.
+      g.fillStyle(0x090203, 0.9);
+      g.fillTriangle(180, 470, 400, 190, 640, 470);
+      g.fillTriangle(520, 470, 760, 250, 980, 470);
+      g.fillStyle(0xff4d1a, 0.55);
+      g.fillTriangle(382, 236, 400, 190, 420, 236);
+      g.fillTriangle(744, 292, 760, 250, 780, 292);
+      g.lineStyle(3, accent, 0.55);
+      g.beginPath();
+      g.moveTo(400, 210);
+      g.lineTo(380, 300);
+      g.lineTo(410, 360);
+      g.lineTo(370, 450);
+      g.strokePath();
+      for (let i = 0; i < 14; i++) {
+        const ember = this.add
+          .circle(Phaser.Math.Between(60, SKY_W - 60), Phaser.Math.Between(320, 500), 2, 0xff7a3a, 0.8)
+          .setScrollFactor(0)
+          .setDepth(-19)
+          .setBlendMode(Phaser.BlendModes.ADD);
+        this.tweens.add({
+          targets: ember,
+          y: ember.y - Phaser.Math.Between(70, 180),
+          x: ember.x + Phaser.Math.Between(-30, 30),
+          alpha: 0,
+          duration: Phaser.Math.Between(1300, 2600),
+          repeat: -1,
+          delay: Phaser.Math.Between(0, 1800),
+        });
+      }
     }
   }
 
@@ -1210,9 +1332,10 @@ export default class Game extends Phaser.Scene {
       if (!Phaser.Geom.Rectangle.Overlaps(box, eb)) continue;
       if (e.isBoss) {
         if (e.kind === 5) {
-          const wx = e.x - e.dir * 36;
-          const wy = e.y - 78;
-          const weak = new Phaser.Geom.Rectangle(wx - 22, wy - 22, 44, 44);
+          const wp = typeof e.weakPoint === "function" ? e.weakPoint() : { x: e.x, y: e.y - 78 };
+          const wx = wp.x;
+          const wy = wp.y;
+          const weak = new Phaser.Geom.Rectangle(wx - 24, wy - 24, 48, 48);
           const behind = (p.x - e.x) * e.dir < 10;
           if (behind && Phaser.Geom.Rectangle.Overlaps(box, weak)) {
             e.hurt(1, "weak");

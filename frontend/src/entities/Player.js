@@ -65,6 +65,8 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     this.scaleTween = null;
     this.bobPhase = Math.random() * Math.PI * 2;
     this.lastDir = 0;
+    this.animAction = "";
+    this.hurtAnimUntil = 0;
 
     // Bayangan kontak: membuat karakter terasa berpijak, bukan melayang.
     this.shadow = scene.add
@@ -226,6 +228,22 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
 
     if (!onFloor) this.fallSpeed = Math.max(this.fallSpeed, this.body.velocity.y);
     this.wasOnFloor = onFloor;
+
+    // Animasi spritesheet: serangan > hurt > dash > lari > idle.
+    let action = "idle";
+    if (now < this.attackingUntil) action = "attack";
+    else if (now < this.hurtAnimUntil) action = "hurt";
+    else if (now < this.dodgingUntil) action = "special";
+    else if (moving || !onFloor) action = "move";
+    this.playAction(action);
+  }
+
+  playAction(action, force = false) {
+    if (this.animAction === action && !force) return;
+    const key = `hero_${action}`;
+    if (!this.scene.anims.exists(key)) return;
+    this.animAction = action;
+    this.play(key, true);
   }
 
   preUpdate(time, delta) {
@@ -248,6 +266,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     this.setFlipX(dir < 0);
     this.body.setAllowGravity(false);
     this.setVelocity(dir * DASH_SPEED, 0);
+    this.playAction("special", true);
     this.squash(0.88, 1.14, 110);
     this.spawnGhost();
     this.spawnDust(4, { y: this.y - 6, color: 0x9be7ff, spread: 14 });
@@ -373,6 +392,8 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     if (now < this.invulnUntil || this.isDead) return "ignored";
     this.lives -= 1;
     this.invulnUntil = now + 1500;
+    this.hurtAnimUntil = now + 360;
+    this.playAction("hurt", true);
     this.setTintFill(0xffdcdc);
     this.scene.time.delayedCall(90, () => {
       if (this.active) this.clearTint();
@@ -409,6 +430,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     this.dodgingUntil = now + 260;
     this.invulnUntil = Math.max(this.invulnUntil, now + 300);
     this.controlLockUntil = now + 220;
+    this.playAction("special", true);
     const d = dir || (this.flipX ? -1 : 1);
     this.setVelocity(d * 440, this.body.velocity.y > 0 ? Math.min(this.body.velocity.y, 110) : 0);
     this.setAngle(d * 15);
@@ -436,6 +458,7 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     if (now < this.attackReadyAt) return false;
     this.attackReadyAt = now + 330;
     this.attackingUntil = now + 190;
+    this.playAction("attack", true);
     this.squash(1.1, 0.92, 95);
     return true;
   }

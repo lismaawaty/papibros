@@ -5,23 +5,40 @@ const SIGHT_Y = 110;
 
 const KIND_TINT = { 1: 0x7bed9f, 2: 0xe8e6d9, 3: 0x6fbf73, 4: 0x58d6c7, 5: 0xff7a7a };
 const KIND_SPEED = { 1: 1, 2: 1.05, 3: 0.75, 4: 1.15, 5: 1.3 };
+const KIND_TEXTURE = {
+  1: "minion_goblin",
+  2: "minion_skeleton",
+  3: "minion_zombie",
+  4: "minion_slime",
+  5: "minion_skeleton",
+};
+
+const FOOT_LINE = {
+  minion_goblin: 124,
+  minion_skeleton: 124,
+  minion_zombie: 122,
+  minion_slime: 117,
+};
 
 export default class Enemy extends Phaser.Physics.Arcade.Sprite {
   constructor(scene, x, y, variant = 0, kind = null) {
     const k = kind || scene.bossKind || 1;
-    const texture = k === 1 ? "minion_goblin" : k === 2 ? "minion_skeleton" : "enemy";
+    const texture = KIND_TEXTURE[k] || "enemy";
     super(scene, x, y, texture);
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
     this.kind = k;
     this.customTexture = texture !== "enemy";
-    this.setOrigin(0.5, 1);
+    this.footLine = FOOT_LINE[texture] || 124;
+    this.animKey = "";
+    this.actionUntil = 0;
+    this.setOrigin(0.5, this.customTexture ? this.footLine / 128 : 1);
     this.setDepth(9);
     this.setScale(this.customTexture ? 0.55 : 1);
     if (this.customTexture) {
-      this.body.setSize(48, 70);
-      this.body.setOffset(40, 29);
+      this.body.setSize(48, this.footLine - 24);
+      this.body.setOffset(40, 24);
     } else {
       this.body.setSize(26, 38);
       this.body.setOffset(7, 10);
@@ -40,19 +57,23 @@ export default class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.lastFrameAt = 0;
     this.frameA = true;
     this.alertText = null;
+    this.playAction("idle", true);
     this.setVelocityX(this.dir * PATROL_SPEED * this.speedScale);
+  }
+
+  playAction(action, force = false) {
+    const key = `${KIND_TEXTURE[this.kind] || "enemy"}_${action}`;
+    if (this.animKey === key && !force) return;
+    if (!this.scene.anims.exists(key)) return;
+    this.animKey = key;
+    this.play(key, true);
   }
 
   update(time) {
     if (!this.alive) return;
 
-    // Waddle: dua frame kecil supaya goblin terasa hidup.
-    if (!this.customTexture && time - this.lastFrameAt > 260) {
-      this.lastFrameAt = time;
-      this.frameA = !this.frameA;
-      this.setTexture(this.frameA ? "enemy" : "enemy_b");
-      this.body.setSize(26, 38);
-      this.body.setOffset(7, 10);
+    if (time >= this.actionUntil) {
+      this.playAction(Math.abs(this.body.velocity.x) > 8 ? "move" : "idle");
     }
 
     const onFloor = this.body.blocked.down || this.body.touching.down;
@@ -99,6 +120,8 @@ export default class Enemy extends Phaser.Physics.Arcade.Sprite {
         if (this.kind === 2 && Math.abs(dx) > 120 && Math.abs(dx) < 360 && time > this.nextShotAt) {
           this.setVelocityX(0);
           this.nextShotAt = time + 1700;
+          this.playAction("attack", true);
+          this.actionUntil = time + 480;
           if (typeof this.scene.spawnProjectile === "function") {
             this.scene.spawnProjectile({
               x: this.x + this.dir * 22,
@@ -167,6 +190,7 @@ export default class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (!this.alive) return false;
     this.alive = false;
     this.stomped = true;
+    this.playAction("hurt", true);
     if (this.alertText) {
       this.alertText.destroy();
       this.alertText = null;

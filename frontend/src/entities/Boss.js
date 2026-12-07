@@ -2,11 +2,28 @@ const CHARGE_SPEED = [130, 185, 245];
 const SIGHT = 520;
 
 const BOSS_INFO = {
-  1: { name: "RAJA GOBLIN GRAK", tint: 0x8b5cf6, scale: 2.3 },
-  2: { name: "RAJA TULANG", tint: 0xe8e6d9, scale: 2.35 },
-  3: { name: "RAJA ZOMBIE", tint: 0x6fbf73, scale: 2.4 },
-  4: { name: "RAJA SLIME", tint: 0x58d6c7, scale: 2.35 },
-  5: { name: "NAGA MERAH", tint: 0xff4d4d, scale: 2.8 },
+  1: { name: "RAJA GOBLIN GRAK", tint: 0x8b5cf6, scale: 1.35 },
+  2: { name: "RAJA TULANG", tint: 0xe8e6d9, scale: 1.35 },
+  3: { name: "RAJA ZOMBIE", tint: 0x6fbf73, scale: 1.4 },
+  4: { name: "RAJA SLIME", tint: 0x58d6c7, scale: 1.3 },
+  5: { name: "NAGA MERAH", tint: 0xff4d4d, scale: 1.6 },
+};
+
+const BOSS_TEXTURE = {
+  1: "boss_goblin",
+  2: "boss_skeleton",
+  3: "boss_zombie",
+  4: "boss_slime",
+  5: "boss_naga",
+};
+
+// Baris kaki asli tiap PNG (bbox alpha), supaya sprite tidak terbenam.
+const FOOT_LINE = {
+  boss_goblin: 123,
+  boss_skeleton: 127,
+  boss_zombie: 126,
+  boss_slime: 124,
+  boss_naga: 126,
 };
 
 export default class Boss extends Phaser.Physics.Arcade.Sprite {
@@ -14,25 +31,31 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
     const cycle = Math.max(1, Number(scene.cycle) || 1);
     const kind = ((cycle - 1) % 5) + 1;
     const info = BOSS_INFO[kind];
-    const texture = kind === 1 ? "boss_goblin" : kind === 2 ? "boss_skeleton" : "enemy";
+    const texture = BOSS_TEXTURE[kind] || "enemy";
     super(scene, x, y, texture);
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
     this.kind = kind;
     this.customTexture = texture !== "enemy";
+    this.footLine = FOOT_LINE[texture] || 126;
 
-    this.setOrigin(0.5, 1);
-    this.setScale(this.customTexture ? 1 : info.scale);
+    this.setOrigin(0.5, this.customTexture ? this.footLine / 128 : 1);
+    this.setScale(this.customTexture ? info.scale : 2.3);
     this.setDepth(12);
     if (this.customTexture) {
-      this.body.setSize(60, 87);
-      this.body.setOffset(34, 20);
+      this.body.setSize(60, this.footLine - 24);
+      this.body.setOffset(34, 24);
     } else {
       this.body.setSize(26, 38);
       this.body.setOffset(7, 10);
     }
+    this.barOffset = (this.customTexture ? this.footLine : 64) * this.scaleY + 20;
+    this.baseTint = info.tint;
+    this.currentTint = info.tint;
     this.setTint(info.tint);
+    this.animKey = "";
+    this.actionUntil = 0;
 
     this.isBoss = true;
     this.bossName = info.name;
@@ -58,17 +81,38 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
     this.buildBar();
     if (this.kind === 5) {
       this.weakGlow = scene.add
-        .image(this.x - 36, this.y - 78, "glow")
+        .image(this.x - this.dir * 30 * info.scale, this.y - 86 * info.scale, "glow")
         .setTint(0xffd166)
         .setScale(0.8)
         .setAlpha(0.5)
         .setDepth(11);
     }
+    this.playAnim("idle", true);
     this.setVelocityX(-60);
   }
 
+  playAnim(action, force = false) {
+    const key = `${BOSS_TEXTURE[this.kind] || "enemy"}_${action}`;
+    if (this.animKey === key && !force) return;
+    if (!this.scene.anims.exists(key)) return;
+    this.animKey = key;
+    this.play(key, true);
+  }
+
+  restoreTint() {
+    if (!this.active || !this.alive) return;
+    this.setTint(this.currentTint);
+  }
+
+  weakPoint() {
+    return {
+      x: this.x - this.dir * 30 * this.scaleX,
+      y: this.y - 86 * this.scaleY,
+    };
+  }
+
   buildBar() {
-    this.bar = this.scene.add.container(this.x, this.y - 118).setDepth(60);
+    this.bar = this.scene.add.container(this.x, this.y - this.barOffset).setDepth(60);
     const bg = this.scene.add
       .rectangle(0, 10, 210, 18, 0x0a0f1c, 0.92)
       .setStrokeStyle(2, this.kind === 5 ? 0xff6b6b : 0x9b6cff);
@@ -110,21 +154,18 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
 
   update(time) {
     if (!this.alive) return;
-    this.bar.setPosition(this.x, this.y - 118);
+    this.bar.setPosition(this.x, this.y - this.barOffset);
 
-    if (!this.customTexture && time - this.lastFrameAt > 190) {
-      this.lastFrameAt = time;
-      this.frameA = !this.frameA;
-      this.setTexture(this.frameA ? "enemy" : "enemy_b");
-      this.body.setSize(26, 38);
-      this.body.setOffset(7, 10);
+    if (time >= this.actionUntil) {
+      this.playAnim(Math.abs(this.body.velocity.x) > 10 ? "move" : "idle");
     }
 
     const ratio = this.hp / this.maxHp;
     const nextPhase = ratio > 0.66 ? 1 : ratio > 0.33 ? 2 : 3;
     if (nextPhase !== this.phase) {
       this.phase = nextPhase;
-      this.setTint(nextPhase === 2 ? 0xff7ad9 : 0xff4d4d);
+      this.currentTint = nextPhase === 2 ? 0xff7ad9 : nextPhase === 3 ? 0xff4d4d : this.baseTint;
+      this.setTint(this.currentTint);
       this.scene.hud.flash(nextPhase === 2 ? "RAJA MENGAMUK!" : "RAJA MENYERANG TANPA HENTI!");
       this.scene.cameras.main.shake(320, 0.009);
       this.scene.spawnBurst(this.x, this.y - 60, 0xff5f7e, 18);
@@ -136,6 +177,8 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
       if (this.hp < this.maxHp) {
         this.hp = Math.min(this.maxHp, this.hp + this.maxHp / 12);
         this.syncBar();
+        this.playAnim("special", true);
+        this.actionUntil = time + 420;
         this.scene.popText(this.x, this.y - 96, "+1 BAR", "#7bed9f");
       }
     }
@@ -157,7 +200,8 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
         this.nextTurnAt = time + 520;
       }
       if (this.weakGlow) {
-        this.weakGlow.setPosition(this.x - this.dir * 36, this.y - 78);
+        const wp = this.weakPoint();
+        this.weakGlow.setPosition(wp.x, wp.y);
         this.weakGlow.setAlpha(0.42 + Math.sin(time / 180) * 0.12);
       }
     } else {
@@ -180,11 +224,11 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
       // Raja tulang menyerang dengan pedang, bukan panah.
       if (this.kind === 2 && onFloor && time > this.lastShotAt && Math.abs(dx) < 190) {
         this.lastShotAt = time + 1550;
+        this.playAnim("attack", true);
+        this.actionUntil = time + 430;
         this.scene.spawnSwordSlash(this, this.dir);
         this.setTintFill(0xffffff);
-        this.scene.time.delayedCall(90, () => {
-          if (this.active && this.alive) this.clearTint();
-        });
+        this.scene.time.delayedCall(90, () => this.restoreTint());
       }
 
       // Naga merah adaptif: menunda semburan kalau pemain sedang dodge.
@@ -195,6 +239,8 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
         }
         if (time > this.lastBreathAt && Math.abs(dx) < 620) {
           this.lastBreathAt = time + (Math.abs(dx) > 300 ? 2600 : 3400);
+          this.playAnim("special", true);
+          this.actionUntil = time + 620;
           this.scene.hud.flash("NAGA MENYEMBUR — DODGE!", 900);
           this.scene.spawnProjectile({
             x: this.x + this.dir * 40,
@@ -229,10 +275,10 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
     }
     this.hp = Math.max(0, this.hp - amount);
     this.invulnUntil = this.scene.time.now + (source === "parry" ? 120 : 160);
+    this.playAnim("hurt", true);
+    this.actionUntil = this.scene.time.now + 240;
     this.setTintFill(0xffffff);
-    this.scene.time.delayedCall(80, () => {
-      if (this.active && this.alive) this.clearTint();
-    });
+    this.scene.time.delayedCall(80, () => this.restoreTint());
     this.syncBar();
     this.scene.popText(this.x, this.y - 96, `-${amount}`, "#ff8fa3");
 
@@ -258,6 +304,8 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
   stagger(ms = 700) {
     this.staggeredUntil = this.scene.time.now + ms;
     this.setVelocityX(0);
+    this.playAnim("hurt", true);
+    this.actionUntil = this.scene.time.now + ms;
   }
 
   die() {

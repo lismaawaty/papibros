@@ -1,5 +1,19 @@
 import Phaser from "phaser";
 
+const ANIM_CHARS = [
+  "hero",
+  "boss_goblin",
+  "boss_skeleton",
+  "boss_zombie",
+  "boss_slime",
+  "boss_naga",
+  "minion_goblin",
+  "minion_skeleton",
+  "minion_zombie",
+  "minion_slime",
+];
+const ANIM_ACTIONS = { idle: 12, move: 16, attack: 12, hurt: 6, special: 10 };
+
 export default class BootScene extends Phaser.Scene {
   constructor() {
     super("Boot");
@@ -9,8 +23,22 @@ export default class BootScene extends Phaser.Scene {
     this.load.image("player", "assets/hero.png");
     this.load.image("boss_goblin", "assets/goblin bos.png");
     this.load.image("boss_skeleton", "assets/skeleton bos.png");
+    this.load.image("boss_zombie", "assets/zombie bos.png");
+    this.load.image("boss_slime", "assets/bos slime.png");
+    this.load.image("boss_naga", "assets/bos naga.png");
     this.load.image("minion_goblin", "assets/minion goblin.png");
     this.load.image("minion_skeleton", "assets/minion skeleton.png");
+    this.load.image("minion_zombie", "assets/zombie minion.png");
+    this.load.image("minion_slime", "assets/minion slime.png");
+
+    for (const char of ANIM_CHARS) {
+      for (const action of Object.keys(ANIM_ACTIONS)) {
+        this.load.spritesheet(`${char}_${action}`, `assets/anim/${char}/${action}.png`, {
+          frameWidth: 128,
+          frameHeight: 128,
+        });
+      }
+    }
     this.cameras.main.setBackgroundColor("#0b1221");
 
     const { width, height } = this.scale;
@@ -43,8 +71,25 @@ export default class BootScene extends Phaser.Scene {
   }
 
   create() {
+    this.makeAnims();
     this.makeTextures();
     this.scene.start("Menu");
+  }
+
+  makeAnims() {
+    for (const char of ANIM_CHARS) {
+      for (const [action, count] of Object.entries(ANIM_ACTIONS)) {
+        const key = `${char}_${action}`;
+        if (this.anims.exists(key)) continue;
+        const rates = { idle: 8, move: 12, attack: 24, hurt: 16, special: 20 };
+        this.anims.create({
+          key,
+          frames: this.anims.generateFrameNumbers(key, { start: 0, end: count - 1 }),
+          frameRate: rates[action] || 12,
+          repeat: action === "idle" || action === "move" ? -1 : 0,
+        });
+      }
+    }
   }
 
   makeTextures() {

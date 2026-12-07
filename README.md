@@ -49,6 +49,16 @@ Papi Bros adalah dua bersaudara petualang. Pemain 1 dan pemain 2 (mode 2 player 
 4. **Raja Slime** — summon minion setiap kali terkena serangan.
 5. **Naga Merah** — adaptif mengikuti gerakan pemain; semburan mematikan tapi bisa di-dodge tepat waktu; hanya bisa dikalahkan lewat **titik lemah di belakang leher**.
 
+## Animasi & latar
+
+Semua karakter — hero, 5 bos, dan 4 jenis minion — memakai spritesheet animasi 128×128 dengan lima aksi: `idle`, `move`, `attack`, `hurt`, dan `special`. Totalnya 560 frame yang dibuat otomatis dari satu PNG per karakter; tiap frame diberi gerak badan, squash/stretch, lunge, rotasi halus, serta overlay slash/glow.
+
+```bash
+python tools/make_animations.py
+```
+
+Latar ikut berubah mengikuti bos yang aktif: hutan goblin, kripta tulang, kuburan zombie, rawa slime, dan gunung berapi naga. Border layar, aura, dan kabut memakai warna bos tersebut.
+
 ## Alur sistem (singkat)
 
 ```text
