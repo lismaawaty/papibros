@@ -12,7 +12,13 @@ const ANIM_CHARS = [
   "minion_zombie",
   "minion_slime",
 ];
-const ANIM_ACTIONS = { idle: 12, move: 16, attack: 12, hurt: 6, special: 10 };
+const ANIM_ACTIONS = [
+  { name: "idle", count: 12, rate: 8, repeat: -1 },
+  { name: "move", count: 16, rate: 12, repeat: -1 },
+  { name: "attack", count: 12, rate: 24, repeat: 0 },
+  { name: "hurt", count: 6, rate: 16, repeat: 0 },
+  { name: "special", count: 10, rate: 20, repeat: 0 },
+];
 
 export default class BootScene extends Phaser.Scene {
   constructor() {
@@ -32,12 +38,10 @@ export default class BootScene extends Phaser.Scene {
     this.load.image("minion_slime", "assets/minion slime.png");
 
     for (const char of ANIM_CHARS) {
-      for (const action of Object.keys(ANIM_ACTIONS)) {
-        this.load.spritesheet(`${char}_${action}`, `assets/anim/${char}/${action}.png`, {
-          frameWidth: 128,
-          frameHeight: 128,
-        });
-      }
+      this.load.spritesheet(`${char}_all`, `assets/anim/${char}.webp`, {
+        frameWidth: 128,
+        frameHeight: 128,
+      });
     }
     this.cameras.main.setBackgroundColor("#0b1221");
 
@@ -78,16 +82,22 @@ export default class BootScene extends Phaser.Scene {
 
   makeAnims() {
     for (const char of ANIM_CHARS) {
-      for (const [action, count] of Object.entries(ANIM_ACTIONS)) {
-        const key = `${char}_${action}`;
-        if (this.anims.exists(key)) continue;
-        const rates = { idle: 8, move: 12, attack: 24, hurt: 16, special: 20 };
-        this.anims.create({
-          key,
-          frames: this.anims.generateFrameNumbers(key, { start: 0, end: count - 1 }),
-          frameRate: rates[action] || 12,
-          repeat: action === "idle" || action === "move" ? -1 : 0,
-        });
+      const texture = `${char}_all`;
+      let start = 0;
+      for (const action of ANIM_ACTIONS) {
+        const key = `${char}_${action.name}`;
+        if (!this.anims.exists(key)) {
+          this.anims.create({
+            key,
+            frames: this.anims.generateFrameNumbers(texture, {
+              start,
+              end: start + action.count - 1,
+            }),
+            frameRate: action.rate,
+            repeat: action.repeat,
+          });
+        }
+        start += action.count;
       }
     }
   }

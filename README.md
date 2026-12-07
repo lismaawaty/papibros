@@ -51,7 +51,7 @@ Papi Bros adalah dua bersaudara petualang. Pemain 1 dan pemain 2 (mode 2 player 
 
 ## Animasi & latar
 
-Semua karakter — hero, 5 bos, dan 4 jenis minion — memakai spritesheet animasi 128×128 dengan lima aksi: `idle`, `move`, `attack`, `hurt`, dan `special`. Totalnya 560 frame yang dibuat otomatis dari satu PNG per karakter; tiap frame diberi gerak badan, squash/stretch, lunge, rotasi halus, serta overlay slash/glow.
+Semua karakter — hero, 5 bos, dan 4 jenis minion — memakai spritesheet animasi 128×128 dengan lima aksi: `idle`, `move`, `attack`, `hurt`, dan `special`. Totalnya 560 frame yang dibuat otomatis dari satu PNG per karakter; tiap frame diberi gerak badan, squash/stretch, lunge, serta overlay slash/aura. Semua frame dibungkus satu spritesheet WebP per karakter (grid 8 kolom, total ±280 KB) agar tetap ringan di HP.
 
 ```bash
 python tools/make_animations.py
