@@ -285,6 +285,10 @@ export default class ResultScene extends Phaser.Scene {
   }
 
   async loadLeaderboard() {
+    // Hasil async tidak boleh menggambar ke scene/teks yang sudah ditinggal.
+    const canPaint = () =>
+      Boolean(this.scene.isActive() && this.boardText && this.boardText.active && !this.boardText.destroyed);
+    if (!canPaint()) return;
     if (!isLoggedIn()) {
       this.boardText.setText("Login untuk melihat leaderboard.");
       this.boardText.setColor(MUTED);
@@ -294,6 +298,7 @@ export default class ResultScene extends Phaser.Scene {
     this.boardText.setColor(MUTED);
     try {
       const entries = await api.leaderboard(this.levelCode);
+      if (!canPaint()) return;
       if (!entries.length) {
         this.boardText.setText("Belum ada skor.");
         return;
@@ -309,7 +314,8 @@ export default class ResultScene extends Phaser.Scene {
           .join("\n")
       );
     } catch (err) {
-      this.boardText.setText(err.message);
+      if (!canPaint()) return;
+      this.boardText.setText(err.message || "Leaderboard gagal dimuat.");
       this.boardText.setColor(RED);
     }
   }
