@@ -299,6 +299,9 @@ export default class Game extends Phaser.Scene {
 
   addTile(x, y, key) {
     const s = this.add.sprite(x + TS / 2, y + TS / 2, key);
+    if ((key === "tile_grass" || key === "tile_platform") && this.theme && this.theme.tileTint) {
+      s.setTint(this.theme.tileTint);
+    }
     this.tiles.add(s);
     this.solids.push({ x, y, w: TS, h: TS });
   }

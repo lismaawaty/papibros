@@ -185,11 +185,11 @@ export function stageForLevelCode(code) {
 }
 
 const BOSS_THEMES = {
-  1: { moonTint: 0x9bff8f, mountainTint: 0x355f3a, treeTint: 0x2c6b3c, fogTint: 0x4fbf6a, ambientTint: 0x1f8f4a, accent: 0x7bed9f },
-  2: { moonTint: 0xf2f0d8, mountainTint: 0x62666d, treeTint: 0x4a4e55, fogTint: 0x9aa0a8, ambientTint: 0x555c66, accent: 0xe8e6d9 },
-  3: { moonTint: 0x9bd08f, mountainTint: 0x3c4f2c, treeTint: 0x33451f, fogTint: 0x4a7a3a, ambientTint: 0x2f5a1f, accent: 0x6fbf73 },
-  4: { moonTint: 0x8ff0e0, mountainTint: 0x22605a, treeTint: 0x1c514a, fogTint: 0x2f9a8a, ambientTint: 0x1f7a6a, accent: 0x58d6c7 },
-  5: { moonTint: 0xff6b6b, mountainTint: 0x5a1f24, treeTint: 0x42141a, fogTint: 0x8a1a1a, ambientTint: 0x7a0f0f, accent: 0xff3b2f },
+  1: { moonTint: 0x9bff8f, mountainTint: 0x355f3a, treeTint: 0x2c6b3c, fogTint: 0x4fbf6a, ambientTint: 0x1f8f4a, accent: 0x7bed9f, tileTint: 0xffffff },
+  2: { moonTint: 0xf2f0d8, mountainTint: 0x62666d, treeTint: 0x4a4e55, fogTint: 0x9aa0a8, ambientTint: 0x555c66, accent: 0xe8e6d9, tileTint: 0xbfc9d8 },
+  3: { moonTint: 0x9bd08f, mountainTint: 0x3c4f2c, treeTint: 0x33451f, fogTint: 0x4a7a3a, ambientTint: 0x2f5a1f, accent: 0x6fbf73, tileTint: 0x9fbf7a },
+  4: { moonTint: 0x8ff0e0, mountainTint: 0x22605a, treeTint: 0x1c514a, fogTint: 0x2f9a8a, ambientTint: 0x1f7a6a, accent: 0x58d6c7, tileTint: 0x7fe0d4 },
+  5: { moonTint: 0xff6b6b, mountainTint: 0x5a1f24, treeTint: 0x42141a, fogTint: 0x8a1a1a, ambientTint: 0x7a0f0f, accent: 0xff3b2f, tileTint: 0xff5a48 },
 };
 
 export function themeForStage(stage) {
