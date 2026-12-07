@@ -830,14 +830,23 @@ export default class Game extends Phaser.Scene {
   }
 
   refreshReviveCounter() {
-    if (!this.reviveCounter) return;
+    const counter = this.reviveCounter;
+    if (!counter) return;
+    const canPaint = Boolean(
+      counter.scene &&
+      !counter.destroyed &&
+      counter.active &&
+      counter.frame &&
+      counter.frame.data &&
+      counter.frame.source
+    );
+    if (!canPaint) return;
     if (!this.online) {
-      this.reviveCounter.setText("");
+      if (counter.text !== "") counter.setText("");
       return;
     }
-    this.reviveCounter
-      .setText(`BANGKIT ${this.revivesLeft}×`)
-      .setColor(this.revivesLeft > 0 ? "#7ff0ff" : "#ff6b6b");
+    const text = `BANGKIT ${this.revivesLeft}×`;
+    if (counter.text !== text) counter.setText(text);
   }
 
   refreshDownPanel() {
