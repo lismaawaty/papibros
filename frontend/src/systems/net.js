@@ -56,6 +56,7 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
     flip: false,
     stage: 1,
     alive: true,
+    playing: false,
     joinedAt: Date.now(),
     ts: Date.now(),
   });
@@ -96,7 +97,8 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
     const list = activePlayers();
     const host = hostId();
     const hostPlayer = list.find((p) => p.id === host) || me;
-    const status = started ? "playing" : list.length >= 2 ? "starting" : "waiting";
+    const anyPlaying = list.some((p) => p.playing);
+    const status = started || anyPlaying ? "playing" : list.length >= 2 ? "starting" : "waiting";
     return {
       type: "state",
       host,
@@ -110,6 +112,7 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
         flip: p.flip,
         stage: p.stage,
         alive: p.alive !== false,
+        playing: p.playing === true,
       })),
       you: clientId,
     };
@@ -118,6 +121,7 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
   const publishState = () => {
     if (!client || !client.connected || closed) return;
     me.ts = Date.now();
+    me.playing = Boolean(started);
     client.publish(`${base}/state/${clientId}`, JSON.stringify(me), { qos: 0 });
     lastPublish = me.ts;
   };
@@ -125,11 +129,14 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
   const publishStart = (stage) => {
     if (!client || !client.connected || closed) return;
     started = { stage: Math.max(1, Math.min(999, Number(stage) || 1)), at: Date.now() };
+    me.playing = true;
+    me.stage = started.stage;
     client.publish(
       startTopic,
       JSON.stringify({ type: "start", stage: started.stage, host: hostId(), at: started.at }),
       { qos: 1, retain: true }
     );
+    publishState();
     emitStart({ stage: started.stage, host: hostId() });
     emitState(snapshot());
   };
@@ -209,9 +216,13 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
         if (msg.type !== "start") return;
         const age = Date.now() - Number(msg.at || 0);
         if (!Number.isFinite(age) || age < 0 || age > START_TTL_MS) return;
-        if (!started) {
-          started = { stage: Number(msg.stage) || 1, at: Number(msg.at) };
-          emitStart({ stage: started.stage, host: msg.host });
+        const stage = Math.max(1, Math.min(999, Number(msg.stage) || 1));
+        const at = Number(msg.at) || 0;
+        // Stage terbaru menang: siapa pun yang masih hidup boleh memajukan room.
+        if (!started || at >= started.at) {
+          const changed = !started || stage !== started.stage;
+          started = { stage, at: at || Date.now() };
+          if (changed) emitStart({ stage, host: msg.host });
         }
         emitState(snapshot());
         return;
@@ -248,8 +259,11 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
       if (now - lastPublish < 80) return;
       publishState();
     },
-    start() {
-      publishStart(hostPlayerStage());
+    start(stage) {
+      publishStart(Number(stage) || hostPlayerStage());
+    },
+    setStage(stage) {
+      publishStart(Number(stage) || hostPlayerStage());
     },
     close() {
       closed = true;

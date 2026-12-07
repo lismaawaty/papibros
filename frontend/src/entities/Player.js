@@ -490,6 +490,17 @@ export default class Player extends Phaser.Physics.Arcade.Sprite {
     this.fallSpeed = 0;
   }
 
+  revive(x, y) {
+    this.isDead = false;
+    this.body.enable = true;
+    this.setVisible(true);
+    this.setActive(true);
+    if (this.shadow) this.shadow.setVisible(true);
+    this.respawn(x, y);
+    this.animAction = "";
+    this.invulnUntil = this.scene.time.now + 2600;
+  }
+
   gainXp(amount) {
     this.xp += amount;
     while (this.xp >= this.xpNext) {

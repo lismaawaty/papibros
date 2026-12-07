@@ -62,6 +62,12 @@ export default class Game extends Phaser.Scene {
     this._lastNetSend = 0;
     this._roomClosed = false;
     this._keepRoomOnShutdown = false;
+    this.revivesMax = 2;
+    this.revivesLeft = 2;
+    this.reviveAt = 0;
+    this._reviveEvent = null;
+    this._onlineGameOverTimer = null;
+    this._lastNetState = null;
     this.timer = 0;
     this.runId = null;
     this.coinsCount = 0;
@@ -109,10 +115,16 @@ export default class Game extends Phaser.Scene {
         p.potions = s.potions;
       });
     }
+    if (this.online) {
+      // Bonus dari kawan: yang tumbang ikut bangkit saat stage berikutnya.
+      this.revivesLeft = this.revivesMax;
+      if (this.player.lives <= 0) this.player.lives = this.player.maxLives;
+    }
     this.setupPhysics();
     this.setupInput();
     this.setupBackdrop();
     this.hud = new HUD(this);
+    if (this.online) this.buildReviveUi();
     this.hud.setStage(`${this.levelConfig.name} · P${this.cycle}`);
     if (this.boss) {
       this.time.delayedCall(320, () => {
@@ -381,6 +393,7 @@ export default class Game extends Phaser.Scene {
     this.keySpace = key(K.SPACE);
     this.keyShift = key(K.SHIFT);
     this.keyX = key(K.X);
+    this.keyR = key(K.R);
 
     // Pemain 2: panah untuk gerak, M / Numpad0 serang, L / Numpad1 dash,
     // P / Numpad2 potion. Tombol huruf tetap dipakai untuk laptop tanpa numpad.
@@ -782,6 +795,158 @@ export default class Game extends Phaser.Scene {
 
   /* ---------------- online ---------------- */
 
+  buildReviveUi() {
+    this.reviveBox = this.add
+      .rectangle(SKY_W / 2, 150, 580, 62, 0x1a0b12, 0.94)
+      .setStrokeStyle(2, 0xff6b6b, 0.9)
+      .setScrollFactor(0)
+      .setDepth(480)
+      .setVisible(false)
+      .setInteractive({ useHandCursor: true });
+    this.reviveBox.on("pointerdown", () => this.revivePlayer());
+    this.reviveText = this.add
+      .text(SKY_W / 2, 150, "", {
+        fontFamily: "VT323, monospace",
+        fontSize: "21px",
+        color: "#ffd7d7",
+        align: "center",
+        wordWrap: { width: 550 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(481)
+      .setVisible(false);
+    this.reviveCounter = this.add
+      .text(14, 468, "", {
+        fontFamily: "VT323, monospace",
+        fontSize: "18px",
+        color: "#7ff0ff",
+        stroke: "#081120",
+        strokeThickness: 4,
+      })
+      .setScrollFactor(0)
+      .setDepth(205);
+    this.refreshReviveCounter();
+  }
+
+  refreshReviveCounter() {
+    if (!this.reviveCounter) return;
+    if (!this.online) {
+      this.reviveCounter.setText("");
+      return;
+    }
+    this.reviveCounter
+      .setText(`BANGKIT ${this.revivesLeft}×`)
+      .setColor(this.revivesLeft > 0 ? "#7ff0ff" : "#ff6b6b");
+  }
+
+  refreshDownPanel() {
+    if (!this.reviveBox || !this.reviveText) return;
+    if (!this.online || !this.player.isDead || this.finished) {
+      this.reviveBox.setVisible(false);
+      this.reviveText.setVisible(false);
+      return;
+    }
+    this.reviveBox.setVisible(true);
+    this.reviveText.setVisible(true);
+    let text;
+    if (this.revivesLeft > 0) {
+      const left = Math.max(0, Math.ceil((this.reviveAt - this.time.now) / 1000));
+      text = left > 0
+        ? `TUMBANG — BANGKIT DALAM ${left} DETIK  ·  R / KLIK`
+        : "TUMBANG — BANGKIT SEKARANG  ·  R / KLIK";
+    } else {
+      text = "NYAWA HABIS — TUNGGU KAWAN SELESAIKAN LEVEL";
+    }
+    if (this.reviveText.text !== text) this.reviveText.setText(text);
+  }
+
+  downPlayer(p = this.player, reason = "") {
+    if (!this.online || p !== this.player || this.finished) {
+      this.finish(true);
+      return;
+    }
+    if (p.isDead && !p.body.enable) return;
+    p.lives = 0;
+    p.isDead = true;
+    p.setVelocity(0, 0);
+    p.setAcceleration(0, 0);
+    p.body.enable = false;
+    p.setVisible(false);
+    if (p.shadow) p.shadow.setVisible(false);
+
+    this.flashDamage();
+    this.cameras.main.shake(320, 0.013);
+    this.hud.flash(reason || "KAMU TUMBANG!", 1500);
+
+    if (this.revivesLeft > 0) {
+      this.reviveAt = this.time.now + 3000;
+      if (this._reviveEvent) this._reviveEvent.remove(false);
+      this._reviveEvent = this.time.delayedCall(3000, () => this.revivePlayer());
+    } else {
+      this.reviveAt = 0;
+      this.maybeOnlineGameOver();
+    }
+    this.refreshDownPanel();
+    this.updateHud();
+  }
+
+  revivePlayer() {
+    if (!this.online || this.finished || this.transitioning) return;
+    const p = this.player;
+    if (!p.isDead || this.revivesLeft <= 0) return;
+    this.revivesLeft--;
+    if (this._reviveEvent) {
+      this._reviveEvent.remove(false);
+      this._reviveEvent = null;
+    }
+    if (this._onlineGameOverTimer) {
+      this._onlineGameOverTimer.remove(false);
+      this._onlineGameOverTimer = null;
+    }
+    const spot = this.reviveSpot();
+    p.revive(spot.x, spot.y);
+    p.lives = p.maxLives;
+    this.reviveAt = 0;
+    this.spawnBurst(spot.x, spot.y - 32, 0x7ff0ff, 16);
+    this.cameras.main.flash(180, 120, 240, 255);
+    this.hud.flash(`BANGKIT! SISA ${this.revivesLeft}×`, 1400);
+    this.refreshDownPanel();
+    this.updateHud();
+  }
+
+  reviveSpot() {
+    for (const entry of this.remotePlayers.values()) {
+      if (!entry || !entry.sprite || !entry.sprite.active || entry.alive === false) continue;
+      const x = Phaser.Math.Clamp(entry.sprite.x - 64, 80, WORLD_W - 80);
+      const ground = this.groundYAt(x, entry.sprite.y - 8);
+      const y = ground < SKY_H ? ground - 4 : GROUND_Y - 4;
+      return { x, y };
+    }
+    return { x: this.checkpoint.x, y: this.checkpoint.y };
+  }
+
+  maybeOnlineGameOver() {
+    if (this._onlineGameOverTimer) return;
+    this._onlineGameOverTimer = this.time.delayedCall(9000, () => {
+      this._onlineGameOverTimer = null;
+      if (this.finished || this.transitioning || !this.player.isDead || this.revivesLeft > 0) return;
+      const state = this._lastNetState;
+      const players = state && Array.isArray(state.players) ? state.players : [];
+      const remotes = players.filter((entry) => entry && entry.id !== this.localNetworkId);
+      const anyAlive = remotes.some((entry) => entry.alive !== false);
+      if (!anyAlive) this.finish(true);
+      else this.hud.flash("TUNGGU KAWAN SELESAIKAN LEVEL", 1600);
+    });
+  }
+
+  isHostAlive() {
+    const state = this._lastNetState;
+    if (!state || !Array.isArray(state.players)) return true;
+    const host = state.players.find((entry) => entry && entry.id === state.host);
+    return !host || host.alive !== false;
+  }
+
   setupOnline() {
     const room = this.room;
     let snapshot = null;
@@ -882,9 +1047,12 @@ export default class Game extends Phaser.Scene {
       entry.sprite.setFlipX(Boolean(info.flip));
       entry.alive = info.alive !== false;
       entry.sprite.setAlpha(entry.alive ? 1 : 0.45);
-      entry.label.setAlpha(entry.alive ? 1 : 0.45);
-      const name = String(info.name || "");
-      if (name && entry.label.text !== name) entry.label.setText(name);
+      entry.sprite.setVisible(entry.alive);
+      entry.label.setAlpha(entry.alive ? 1 : 0.9);
+      const name = String(info.name || "PLAYER");
+      const label = entry.alive ? name : `${name} · TUMBANG`;
+      if (entry.label.text !== label) entry.label.setText(label);
+      entry.label.setColor(entry.alive ? "#a9f6ff" : "#ff8f8f");
     }
     for (const [key, entry] of this.remotePlayers) {
       if (seen.has(key)) continue;
@@ -904,6 +1072,7 @@ export default class Game extends Phaser.Scene {
 
   applyNetworkState(state) {
     if (!state || !this.online || this.finished) return;
+    this._lastNetState = state;
     this.syncRemoteAvatars(state.players);
 
     if (state.you && this.localNetworkId == null) this.localNetworkId = state.you;
@@ -920,7 +1089,6 @@ export default class Game extends Phaser.Scene {
 
     const stage = Number(state.stage);
     if (
-      !this.isLocalHost &&
       !this.transitioning &&
       this.isKnownStage(stage) &&
       stage !== this.stage
@@ -1031,7 +1199,8 @@ export default class Game extends Phaser.Scene {
     this.cameras.main.shake(210, 0.009);
     this.hitStop(80);
     if (result === "dead") {
-      this.finish(true);
+      if (this.online && p === this.player) this.downPlayer(p);
+      else this.finish(true);
       return;
     }
     p.knockback(sourceX);
@@ -1044,7 +1213,8 @@ export default class Game extends Phaser.Scene {
     this.cameras.main.shake(180, 0.007);
     this.hitStop(60);
     if (result === "dead") {
-      this.finish(true);
+      if (this.online && p === this.player) this.downPlayer(p, "JATUH KE JURANG!");
+      else this.finish(true);
       return;
     }
     p.respawn(this.checkpoint.x, this.checkpoint.y);
@@ -1100,6 +1270,7 @@ export default class Game extends Phaser.Scene {
       this.quest,
       this.player2 || null
     );
+    this.refreshReviveCounter();
   }
 
   updateNpc() {
@@ -1144,6 +1315,16 @@ export default class Game extends Phaser.Scene {
 
   updateCameraLook() {
     if (this.cameraAnchor) {
+      if (this.online && this.player.isDead) {
+        const watcher = [...this.remotePlayers.values()].find(
+          (entry) => entry && entry.sprite && entry.sprite.active && entry.alive !== false
+        );
+        if (watcher) {
+          this.cameraAnchor.setPosition(watcher.sprite.x, watcher.sprite.y);
+          this.cameras.main.setFollowOffset(0, 0);
+          return;
+        }
+      }
       if (this.multiplayer && this.player2) {
         this.cameraAnchor.setPosition(
           (this.player.x + this.player2.x) / 2,
@@ -1409,14 +1590,17 @@ export default class Game extends Phaser.Scene {
       }
       return;
     }
-    // Di room online, host yang menentukan stage. Client lain mengikuti lewat state.
-    if (this.online && !this.isLocalHost) {
+    // Di room online, stage dimajukan oleh pemain yang masih hidup.
+    if (this.online && !this.isLocalHost && this.isHostAlive()) {
       this.hud.flash("Menunggu host...", 1200);
       return;
     }
     this.transitioning = true;
     this._keepRoomOnShutdown = true;
     const next = nextStage(this.stage);
+    if (this.online && this.room && typeof this.room.setStage === "function") {
+      this.room.setStage(next);
+    }
     this.cameras.main.fadeOut(320, 6, 10, 18);
     this.time.delayedCall(360, () => {
       this.scene.start("Game", {
@@ -1532,13 +1716,17 @@ export default class Game extends Phaser.Scene {
               cleanup();
               return;
             }
-            p.lives = 0;
-            p.isDead = true;
             this.flashDamage();
             this.cameras.main.shake(360, 0.014);
             this.hud.flash("NAGA MENYEMBUR — MATI!", 1400);
             cleanup();
-            this.finish(true);
+            if (this.online && p === this.player) {
+              this.downPlayer(p, "NAGA MENYEMBUR — MATI!");
+            } else {
+              p.lives = 0;
+              p.isDead = true;
+              this.finish(true);
+            }
             return;
           }
           this.damagePlayer(shot.x, p, source);
@@ -1775,6 +1963,8 @@ export default class Game extends Phaser.Scene {
         runId: this.runId,
         server,
         error,
+        roomCode: this.room ? this.room.code : null,
+        online: this.online,
       });
       this.closeRoom();
     });
@@ -1811,16 +2001,21 @@ export default class Game extends Phaser.Scene {
       );
     }
 
-    if (JD(this.keySpace)) this.dodge(0);
-    if (JD(this.keyJ)) this.attack(0);
-    if (JD(this.keyK)) this.dodge(0);
-    if (JD(this.keyF)) this.parry(0);
-    if (JD(this.keyE)) this.usePotion(0);
-    if (this.multiplayer) {
-      if (JD(this.keyM) || JD(this.keyNumpad0)) this.attack(1);
-      if (JD(this.keyI) || JD(this.keyNumpad3)) this.dodge(1);
-      if (JD(this.keyO) || JD(this.keyNumpad4)) this.parry(1);
-      if (JD(this.keyP) || JD(this.keyNumpad2)) this.usePotion(1);
+    if (!this.player.isDead) {
+      if (JD(this.keySpace)) this.dodge(0);
+      if (JD(this.keyJ)) this.attack(0);
+      if (JD(this.keyK)) this.dodge(0);
+      if (JD(this.keyF)) this.parry(0);
+      if (JD(this.keyE)) this.usePotion(0);
+      if (this.multiplayer) {
+        if (JD(this.keyM) || JD(this.keyNumpad0)) this.attack(1);
+        if (JD(this.keyI) || JD(this.keyNumpad3)) this.dodge(1);
+        if (JD(this.keyO) || JD(this.keyNumpad4)) this.parry(1);
+        if (JD(this.keyP) || JD(this.keyNumpad2)) this.usePotion(1);
+      }
+    } else if (this.online) {
+      if (JD(this.keyR) && this.revivesLeft > 0) this.revivePlayer();
+      this.refreshDownPanel();
     }
 
     // Boss sudah masuk this.enemies, jangan di-update dua kali per frame.

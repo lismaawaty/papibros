@@ -49,6 +49,7 @@ export default class ResultScene extends Phaser.Scene {
     }
     this.result = result;
     this.levelCode = data.level || data.levelCode || "hutan-01";
+    this.roomCode = data.roomCode || null;
   }
 
   create() {
@@ -107,9 +108,7 @@ export default class ResultScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    this.input.keyboard.once("keydown-ENTER", () => {
-      this.scene.start("Game", { levelCode: this.levelCode });
-    });
+    this.input.keyboard.once("keydown-ENTER", () => this.playAgain());
     this.input.keyboard.once("keydown-ESC", () => this.scene.start("Menu"));
 
     this.cameras.main.fadeIn(260, 6, 10, 18);
@@ -224,10 +223,18 @@ export default class ResultScene extends Phaser.Scene {
     }
   }
 
+  playAgain() {
+    if (this.roomCode) {
+      this.scene.start("Menu", { room: this.roomCode });
+      return;
+    }
+    this.scene.start("Game", { levelCode: this.levelCode });
+  }
+
   buildButtons(cx) {
     const y = 322;
-    this.btn(cx - 190, y, 180, "MAIN LAGI", 0x2f6fb5, () =>
-      this.scene.start("Game", { levelCode: this.levelCode })
+    this.btn(cx - 190, y, 180, this.roomCode ? "MASUK ROOM" : "MAIN LAGI", 0x2f6fb5, () =>
+      this.playAgain()
     );
     this.btn(cx, y, 180, "LEADERBOARD", 0x51427f, () => this.loadLeaderboard());
     this.btn(cx + 190, y, 180, "MENU", 0x8a5a33, () => this.scene.start("Menu"));

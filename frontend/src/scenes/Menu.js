@@ -39,6 +39,14 @@ export default class MenuScene extends Phaser.Scene {
     this.pendingRoom = null;
     this._enteringGame = false;
 
+    const launch = this.scene.settings.data || {};
+    const launchRoom = String(launch.room || "").trim().toUpperCase();
+    if (/^[A-Z0-9]{6}$/.test(launchRoom)) {
+      this.pendingInvite = { code: launchRoom };
+      this.inviteHandled = false;
+      this.inviteChecked = true;
+    }
+
     this.buildBackdrop(width, height);
 
     const cx = width / 2;
