@@ -50,6 +50,13 @@
   },
   {
     "name": "laura",
+    "stage": 3,
+    "score": 479,
+    "coins": 35,
+    "time_ms": 54101
+  },
+  {
+    "name": "laura",
     "stage": 2,
     "score": 310,
     "coins": 31,
@@ -61,12 +68,5 @@
     "score": 290,
     "coins": 29,
     "time_ms": 286839
-  },
-  {
-    "name": "ipan",
-    "stage": 1,
-    "score": 70,
-    "coins": 7,
-    "time_ms": 132231
   }
 ]
