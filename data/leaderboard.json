@@ -64,9 +64,9 @@
   },
   {
     "name": "demo",
-    "stage": 3,
-    "score": 407,
-    "coins": 10,
-    "time_ms": 18516
+    "stage": 2,
+    "score": 411,
+    "coins": 24,
+    "time_ms": 45699
   }
 ]
