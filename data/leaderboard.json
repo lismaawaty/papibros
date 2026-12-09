@@ -8,6 +8,13 @@
   },
   {
     "name": "demo",
+    "stage": 15,
+    "score": 2680,
+    "coins": 268,
+    "time_ms": 608039
+  },
+  {
+    "name": "demo",
     "stage": 9,
     "score": 1470,
     "coins": 147,
@@ -61,12 +68,5 @@
     "score": 381,
     "coins": 16,
     "time_ms": 35784
-  },
-  {
-    "name": "laura",
-    "stage": 2,
-    "score": 310,
-    "coins": 31,
-    "time_ms": 333116
   }
 ]
