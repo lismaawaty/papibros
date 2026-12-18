@@ -1,0 +1,310 @@
+import fs from "node:fs";
+import path from "node:path";
+
+const outDir = path.resolve("docs/uml");
+fs.mkdirSync(outDir, { recursive: true });
+
+const esc = (value) =>
+  String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+const STYLE = {
+  actor: "ellipse;whiteSpace=wrap;html=1;fillColor=#1f3350;strokeColor=#7ff0ff;fontColor=#e8f6ff;",
+  usecase: "rounded=1;whiteSpace=wrap;html=1;fillColor=#2b2140;strokeColor=#c9a8ff;fontColor=#ffffff;",
+  ext: "shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#12332a;strokeColor=#5ee08a;fontColor=#eaffef;",
+  node: "rounded=1;whiteSpace=wrap;html=1;fillColor=#22344f;strokeColor=#7ff0ff;fontColor=#eaf7ff;",
+  decision: "rhombus;whiteSpace=wrap;html=1;fillColor=#3a2a4d;strokeColor=#d6b3ff;fontColor=#ffffff;",
+  device: "rounded=1;whiteSpace=wrap;html=1;fillColor=#123b2b;strokeColor=#5ee08a;fontColor=#eaffef;",
+  start: "ellipse;whiteSpace=wrap;html=1;fillColor=#1f3b2b;strokeColor=#5ee08a;fontColor=#eaffef;",
+  edge: "edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;jettySize=auto;orthogonalLoop=1;",
+  dashed: "edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=open;dashed=1;jettySize=auto;orthogonalLoop=1;",
+};
+
+const diagrams = [
+  {
+    file: "01-use-case.drawio",
+    name: "Use Case",
+    nodes: [
+      { id: "p", label: "Pemain", x: 40, y: 100, w: 130, h: 60, style: "actor" },
+      { id: "h", label: "Host Room<br/>(laptop)", x: 40, y: 200, w: 130, h: 60, style: "actor" },
+      { id: "g", label: "Guest Room<br/>(ponsel)", x: 40, y: 300, w: 130, h: 60, style: "actor" },
+      { id: "hp", label: "Pemain Ponsel<br/>(sentuh)", x: 40, y: 400, w: 130, h: 60, style: "actor" },
+      { id: "uc1", label: "Login / Daftar per Perangkat", x: 330, y: 40, w: 250, h: 56, style: "usecase" },
+      { id: "uc4", label: "Gabung Room via Kode / URL", x: 330, y: 130, w: 250, h: 56, style: "usecase" },
+      { id: "uc5", label: "Jalani Stage", x: 330, y: 220, w: 250, h: 56, style: "usecase" },
+      { id: "uc10", label: "Tumbang dan Bangkit 2x per Stage", x: 330, y: 310, w: 250, h: 56, style: "usecase" },
+      { id: "uc16", label: "Sinkron Stage dan Musuh (Host)", x: 330, y: 400, w: 250, h: 56, style: "usecase" },
+      { id: "uc18", label: "Kontrol Joystick Landscape", x: 330, y: 490, w: 250, h: 56, style: "usecase" },
+      { id: "uc15", label: "TAMAT lalu ke Menu", x: 660, y: 220, w: 220, h: 56, style: "usecase" },
+      { id: "uc13", label: "Lihat Leaderboard", x: 660, y: 330, w: 220, h: 56, style: "usecase" },
+      { id: "mqtt", label: "Broker MQTT EMQX", x: 940, y: 230, w: 180, h: 60, style: "ext" },
+      { id: "api", label: "Vercel Leaderboard API", x: 940, y: 360, w: 180, h: 60, style: "ext" },
+      { id: "db", label: "Supabase / GitHub JSON", x: 940, y: 480, w: 180, h: 60, style: "ext" },
+    ],
+    edges: [
+      ["h", "p", "is a", "dashed"],
+      ["g", "p", "is a", "dashed"],
+      ["hp", "g", "is a", "dashed"],
+      ["p", "uc1", ""],
+      ["h", "uc16", ""],
+      ["g", "uc4", ""],
+      ["hp", "uc18", ""],
+      ["uc4", "uc5", "include", "dashed"],
+      ["uc18", "uc5", "include", "dashed"],
+      ["uc5", "uc10", "extend: HP habis", "dashed"],
+      ["uc10", "uc15", "extend: kawan maju stage", "dashed"],
+      ["uc16", "mqtt", ""],
+      ["uc18", "mqtt", "input lewat room"],
+      ["uc13", "api", ""],
+      ["api", "db", ""],
+    ],
+  },
+  {
+    file: "02-activity.drawio",
+    name: "Activity",
+    nodes: [
+      { id: "start", label: "Mulai", x: 60, y: 60, w: 110, h: 50, style: "start" },
+      { id: "menu", label: "Menu", x: 60, y: 150, w: 110, h: 50, style: "node" },
+      { id: "login", label: "Sudah login?", x: 60, y: 240, w: 130, h: 60, style: "decision" },
+      { id: "mode", label: "Pilih mode", x: 60, y: 350, w: 130, h: 60, style: "decision" },
+      { id: "setup", label: "setupPhysics + HUD + musuh/bos", x: 330, y: 150, w: 230, h: 56, style: "node" },
+      { id: "input", label: "Jenis input", x: 330, y: 250, w: 130, h: 60, style: "decision" },
+      { id: "touch", label: "Joystick + ATK/JMP/DGE/PAR/HP+", x: 250, y: 360, w: 220, h: 56, style: "node" },
+      { id: "key", label: "WASD / panah + J K F E", x: 520, y: 360, w: 220, h: 56, style: "node" },
+      { id: "loop", label: "Gameplay + sinkron room", x: 400, y: 470, w: 220, h: 56, style: "node" },
+      { id: "hp", label: "HP = 0?", x: 400, y: 570, w: 130, h: 60, style: "decision" },
+      { id: "down", label: "TUMBANG -> bangkit 2x", x: 190, y: 680, w: 220, h: 56, style: "node" },
+      { id: "quest", label: "Misi selesai?", x: 640, y: 570, w: 150, h: 60, style: "decision" },
+      { id: "tamat", label: "TAMAT (stage mod 15)", x: 840, y: 470, w: 200, h: 56, style: "node" },
+      { id: "result", label: "Result", x: 840, y: 590, w: 200, h: 50, style: "node" },
+      { id: "menu2", label: "Menu / awal lagi", x: 840, y: 700, w: 200, h: 50, style: "start" },
+    ],
+    edges: [
+      ["start", "menu", ""],
+      ["menu", "login", ""],
+      ["login", "mode", "sudah / daftar"],
+      ["mode", "setup", "solo / room"],
+      ["setup", "input", ""],
+      ["input", "touch", "sentuh"],
+      ["input", "key", "keyboard"],
+      ["touch", "loop", ""],
+      ["key", "loop", ""],
+      ["loop", "hp", ""],
+      ["hp", "down", "online, sisa bangkit"],
+      ["down", "loop", "auto 3s / ketuk tombol"],
+      ["loop", "quest", ""],
+      ["quest", "tamat", "ya"],
+      ["tamat", "result", ""],
+      ["result", "menu2", ""],
+    ],
+  },
+  {
+    file: "03-sequence.drawio",
+    name: "Sequence (Room Lintas Platform)",
+    nodes: [
+      { id: "a", label: "Host / Laptop<br/>keyboard", x: 40, y: 80, w: 180, h: 60, style: "device" },
+      { id: "b", label: "Guest / Ponsel<br/>landscape + joystick", x: 40, y: 220, w: 180, h: 60, style: "device" },
+      { id: "m", label: "Broker MQTT", x: 940, y: 150, w: 180, h: 60, style: "ext" },
+      { id: "v", label: "Vercel API", x: 940, y: 330, w: 180, h: 60, style: "ext" },
+      { id: "s1", label: "1. connect + subscribe", x: 320, y: 60, w: 240, h: 50, style: "node" },
+      { id: "s2", label: "2. join /ludo?room=CODE", x: 320, y: 150, w: 240, h: 50, style: "node" },
+      { id: "s3", label: "3. auto-start + stage", x: 320, y: 240, w: 240, h: 50, style: "node" },
+      { id: "s4", label: "4. state {x,y,stage,alive,enemies[]}", x: 320, y: 330, w: 300, h: 50, style: "node" },
+      { id: "s5", label: "5. touch joystick -> hits[] ke host", x: 320, y: 420, w: 300, h: 50, style: "node" },
+      { id: "s6", label: "6. host terapkan hit, kirim HP baru", x: 320, y: 510, w: 300, h: 50, style: "node" },
+      { id: "s7", label: "7. down -> kawan maju stage -> bangkit", x: 320, y: 600, w: 300, h: 50, style: "node" },
+      { id: "s8", label: "8. finish -> submitScore -> Result/rejoin", x: 320, y: 690, w: 300, h: 50, style: "node" },
+    ],
+    edges: [
+      ["a", "s1", ""],
+      ["b", "s2", ""],
+      ["s1", "m", ""],
+      ["s2", "m", ""],
+      ["m", "s3", ""],
+      ["s3", "a", ""],
+      ["s3", "b", ""],
+      ["a", "s4", "loop 80ms"],
+      ["b", "s4", "loop 80ms"],
+      ["s4", "m", ""],
+      ["b", "s5", "sentuh"],
+      ["s5", "m", "hits[]"],
+      ["m", "s6", ""],
+      ["s6", "a", ""],
+      ["a", "s7", ""],
+      ["b", "s7", ""],
+      ["b", "s8", ""],
+      ["s8", "v", "REST"],
+    ],
+  },
+  {
+    file: "04-class.drawio",
+    name: "Class",
+    nodes: [
+      { id: "scene", label: "PhaserScene", x: 40, y: 60, w: 170, h: 50, style: "node" },
+      { id: "menu", label: "MenuScene", x: 40, y: 160, w: 170, h: 50, style: "node" },
+      { id: "game", label: "GameScene<br/>stage, quest, revive,<br/>sinkron musuh", x: 40, y: 260, w: 190, h: 80, style: "node" },
+      { id: "result", label: "ResultScene<br/>victory, roomCode", x: 40, y: 400, w: 190, h: 70, style: "node" },
+      { id: "player", label: "Player<br/>hurt / respawn / revive<br/>handleInput", x: 330, y: 180, w: 220, h: 80, style: "node" },
+      { id: "enemy", label: "Enemy<br/>kind, netControlled<br/>update / stomp", x: 330, y: 330, w: 220, h: 80, style: "node" },
+      { id: "boss", label: "Boss<br/>phase, skillScale<br/>hurt / die / weakPoint", x: 330, y: 480, w: 220, h: 80, style: "node" },
+      { id: "touch", label: "TouchControls<br/>axisX, axisY, enabled<br/>read / press / updateStick", x: 620, y: 260, w: 240, h: 80, style: "node" },
+      { id: "room", label: "RoomConnection<br/>enemies[], hits[], highestStage<br/>send / setStage / getState", x: 620, y: 400, w: 240, h: 80, style: "node" },
+      { id: "hud", label: "HUD (tanpa tombol kanan bawah)", x: 620, y: 540, w: 240, h: 60, style: "node" },
+      { id: "mqtt", label: "MQTT Broker", x: 940, y: 400, w: 170, h: 50, style: "ext" },
+    ],
+    edges: [
+      ["menu", "scene", "<<extends>>", "dashed"],
+      ["game", "scene", "<<extends>>", "dashed"],
+      ["result", "scene", "<<extends>>", "dashed"],
+      ["game", "player", "1..2 players"],
+      ["game", "enemy", "0..* enemies"],
+      ["boss", "enemy", "<<extends>>", "dashed"],
+      ["game", "touch", "input sentuh"],
+      ["game", "room", "room"],
+      ["game", "hud", "hud"],
+      ["menu", "room", ""],
+      ["room", "mqtt", "WSS"],
+    ],
+  },
+  {
+    file: "05-state.drawio",
+    name: "State Machine",
+    nodes: [
+      { id: "pa", label: "Player: Alive", x: 40, y: 60, w: 180, h: 50, style: "node" },
+      { id: "pd", label: "Downed", x: 40, y: 160, w: 180, h: 50, style: "node" },
+      { id: "ps", label: "Spectator", x: 40, y: 260, w: 180, h: 50, style: "node" },
+      { id: "pr", label: "Result", x: 40, y: 360, w: 180, h: 50, style: "start" },
+      { id: "b1", label: "Boss Phase 1", x: 380, y: 60, w: 180, h: 50, style: "node" },
+      { id: "b2", label: "Phase 2 MENGAMUK", x: 380, y: 160, w: 180, h: 50, style: "node" },
+      { id: "b3", label: "Phase 3 MENYERANG", x: 380, y: 260, w: 180, h: 50, style: "node" },
+      { id: "br", label: "Recover ke arena", x: 380, y: 360, w: 180, h: 50, style: "node" },
+      { id: "bd", label: "Dead -> bossDown", x: 380, y: 460, w: 180, h: 50, style: "start" },
+      { id: "rw", label: "Room: Waiting", x: 730, y: 60, w: 180, h: 50, style: "node" },
+      { id: "rs", label: "Starting", x: 730, y: 160, w: 180, h: 50, style: "node" },
+      { id: "rp", label: "Playing", x: 730, y: 260, w: 180, h: 50, style: "node" },
+      { id: "rc", label: "Closed", x: 730, y: 360, w: 180, h: 50, style: "node" },
+      { id: "st", label: "Run: Stage 1..15", x: 730, y: 500, w: 180, h: 50, style: "node" },
+      { id: "tm", label: "TAMAT -> Menu", x: 730, y: 600, w: 180, h: 50, style: "start" },
+    ],
+    edges: [
+      ["pa", "pd", "HP=0 & sisa bangkit>0"],
+      ["pd", "pa", "3s / R / ketuk tombol"],
+      ["pd", "ps", "sisa bangkit=0"],
+      ["ps", "pa", "kawan maju stage"],
+      ["pa", "pr", "finish"],
+      ["b1", "b2", "HP<=66%"],
+      ["b2", "b3", "HP<=33%"],
+      ["b1", "br", "masuk lava / offscreen"],
+      ["b2", "br", "masuk lava / offscreen"],
+      ["br", "b1", "kembali"],
+      ["b3", "bd", "HP=0"],
+      ["rw", "rs", "2 pemain"],
+      ["rs", "rp", "auto-start 3s"],
+      ["rp", "rc", "finish"],
+      ["rc", "rw", "rejoin"],
+      ["st", "tm", "stage mod 15"],
+    ],
+  },
+  {
+    file: "06-component.drawio",
+    name: "Component",
+    nodes: [
+      { id: "ph", label: "Phaser 3 App", x: 40, y: 60, w: 180, h: 50, style: "node" },
+      { id: "boot", label: "Boot.js<br/>animasi WebP", x: 40, y: 160, w: 180, h: 60, style: "node" },
+      { id: "menu", label: "Menu.js<br/>room + invite", x: 40, y: 270, w: 180, h: 60, style: "node" },
+      { id: "game", label: "Game.js<br/>gameplay + quest", x: 40, y: 380, w: 180, h: 60, style: "node" },
+      { id: "result", label: "Result.js<br/>hasil + leaderboard", x: 40, y: 490, w: 180, h: 60, style: "node" },
+      { id: "touch", label: "touchControls.js<br/>joystick + tombol", x: 330, y: 380, w: 200, h: 60, style: "node" },
+      { id: "net", label: "net.js<br/>enemies[], hits[]", x: 330, y: 490, w: 200, h: 60, style: "node" },
+      { id: "api", label: "api.js + levels.js", x: 330, y: 600, w: 200, h: 60, style: "node" },
+      { id: "orient", label: "index.html<br/>overlay orientasi", x: 330, y: 160, w: 200, h: 60, style: "node" },
+      { id: "cdn", label: "Vercel Static CDN", x: 630, y: 160, w: 200, h: 60, style: "ext" },
+      { id: "fn", label: "Serverless /api/leaderboard", x: 630, y: 490, w: 210, h: 60, style: "ext" },
+      { id: "mqtt", label: "EMQX MQTT Broker", x: 910, y: 300, w: 200, h: 60, style: "ext" },
+      { id: "db", label: "Supabase / GitHub JSON", x: 910, y: 490, w: 200, h: 60, style: "ext" },
+    ],
+    edges: [
+      ["ph", "boot", ""],
+      ["ph", "menu", ""],
+      ["ph", "game", ""],
+      ["ph", "result", ""],
+      ["game", "touch", "sentuh"],
+      ["game", "net", ""],
+      ["menu", "net", ""],
+      ["result", "api", ""],
+      ["ph", "orient", ""],
+      ["orient", "cdn", "HTTPS"],
+      ["net", "mqtt", "WSS"],
+      ["api", "fn", "REST"],
+      ["fn", "db", "env vars"],
+    ],
+  },
+  {
+    file: "07-deployment.drawio",
+    name: "Deployment",
+    nodes: [
+      { id: "lap", label: "Host / Laptop<br/>keyboard, browser", x: 40, y: 80, w: 200, h: 70, style: "device" },
+      { id: "phone", label: "Guest / Ponsel landscape<br/>joystick + tombol sentuh", x: 40, y: 260, w: 210, h: 70, style: "device" },
+      { id: "net", label: "Internet / DNS<br/>papibros.vercel.app", x: 380, y: 170, w: 220, h: 60, style: "node" },
+      { id: "static", label: "Vercel Edge<br/>HTML/JS/WebP + overlay orientasi", x: 700, y: 80, w: 250, h: 70, style: "ext" },
+      { id: "fn", label: "Serverless Function<br/>/api/leaderboard.js", x: 700, y: 250, w: 250, h: 70, style: "ext" },
+      { id: "mqtt", label: "EMQX Public Broker<br/>wss://broker.emqx.io:8084/mqtt", x: 380, y: 420, w: 250, h: 70, style: "ext" },
+      { id: "db", label: "Supabase (DATABASE_URL)", x: 700, y: 420, w: 250, h: 60, style: "ext" },
+      { id: "gh", label: "GitHub JSON (GITHUB_TOKEN)", x: 700, y: 530, w: 250, h: 60, style: "ext" },
+      { id: "git", label: "GitHub repo main", x: 40, y: 480, w: 200, h: 60, style: "node" },
+    ],
+    edges: [
+      ["lap", "net", "HTTPS"],
+      ["phone", "net", "HTTPS"],
+      ["net", "static", ""],
+      ["net", "fn", ""],
+      ["lap", "mqtt", "WSS"],
+      ["phone", "mqtt", "WSS"],
+      ["fn", "db", ""],
+      ["fn", "gh", "fallback"],
+      ["git", "static", "git push"],
+    ],
+  },
+];
+
+function buildDiagram(diagram) {
+  const cells = ['<mxCell id="0" />', '<mxCell id="1" parent="0" />'];
+  for (const node of diagram.nodes) {
+    cells.push(
+      `<mxCell id="${node.id}" value="${esc(node.label)}" style="${STYLE[node.style] || STYLE.node}" vertex="1" parent="1">` +
+        `<mxGeometry x="${node.x}" y="${node.y}" width="${node.w}" height="${node.h}" as="geometry" />` +
+        `</mxCell>`
+    );
+  }
+  diagram.edges.forEach(([source, target, label, kind], index) => {
+    cells.push(
+      `<mxCell id="e${index}" value="${esc(label || "")}" style="${kind === "dashed" ? STYLE.dashed : STYLE.edge}" edge="1" parent="1" source="${source}" target="${target}">` +
+        `<mxGeometry relative="1" as="geometry" />` +
+        `</mxCell>`
+    );
+  });
+  return `<diagram id="${path.basename(diagram.file, ".drawio")}" name="${esc(diagram.name)}">` +
+    `<mxGraphModel dx="1422" dy="762" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="826" math="0" shadow="0">` +
+    `<root>${cells.join("")}</root></mxGraphModel></diagram>`;
+}
+
+const header = (modified) =>
+  `<mxfile host="app.diagrams.net" modified="${modified}" agent="Papibros UML generator" version="24.7.17" type="device">`;
+const modified = new Date().toISOString();
+
+for (const diagram of diagrams) {
+  fs.writeFileSync(
+    path.join(outDir, diagram.file),
+    `${header(modified)}${buildDiagram(diagram)}</mxfile>\n`
+  );
+}
+
+fs.writeFileSync(
+  path.join(outDir, "Papibros-UML-Lengkap.drawio"),
+  `${header(modified)}${diagrams.map(buildDiagram).join("")}</mxfile>\n`
+);
+
+console.log(`Generated ${diagrams.length + 1} draw.io files in ${outDir}`);

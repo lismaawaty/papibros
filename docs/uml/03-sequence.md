@@ -11,7 +11,7 @@ sequenceDiagram
   participant V as Vercel /api/leaderboard
   participant S as Supabase / GitHub JSON
 
-  Note over A,B: Kedua perangkat login lokal (pb_token, pb_username)
+  Note over A,B: Lintas platform - A laptop (keyboard), B ponsel landscape (joystick + tombol sentuh). Kedua perangkat login lokal (pb_token, pb_username)
 
   A->>M: connect + subscribe state/+ dan start
   B->>M: connect via /ludo?room=CODE + subscribe

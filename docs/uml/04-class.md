@@ -110,9 +110,19 @@ classDiagram
 
   class HUD {
     +setStage(label)
-    +update(...)
+    +update(data)
     +flash(message, duration)
     +hideDialogue()
+  }
+
+  class TouchControls {
+    -float axisX
+    -float axisY
+    -bool enabled
+    +read()
+    +press(action)
+    +updateStick(pointer)
+    +resetStick()
   }
 
   class RoomConnection {
@@ -172,7 +182,8 @@ classDiagram
 
   GameScene "1" *-- "1..2" Player : players
   GameScene "1" *-- "0..*" Enemy : enemies
-  GameScene "1" --> "1" HUD : hud
+  GameScene "1" --> "1" HUD : hud (tanpa tombol kanan bawah)
+  GameScene "1" --> "0..1" TouchControls : input sentuh
   GameScene "1" --> "0..1" RoomConnection : room
   GameScene "1" --> "1" Levels : stage config
   MenuScene "1" --> "0..1" RoomConnection : room

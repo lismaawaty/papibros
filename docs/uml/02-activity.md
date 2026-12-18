@@ -20,7 +20,11 @@ flowchart TD
 
   SOLO --> SETUP[setupPhysics + HUD + quest + musuh/bos]
   AUTOSTART --> SETUP
-  SETUP --> LOOP[Gameplay: lari, lompat, kumpulkan koin, serang]
+  SETUP --> INPUT{Jenis input perangkat}
+  INPUT -- Ponsel landscape --> TOUCH[Joystick + tombol ATK/JMP/DGE/PAR/HP+]
+  INPUT -- Laptop --> KEY[WASD / panah / J K F E]
+  TOUCH --> LOOP[Gameplay: lari, lompat, kumpulkan koin, serang]
+  KEY --> LOOP
 
   LOOP --> HP{HP pemain = 0?}
   HP -->|"Online dan masih ada bangkit"| TUMBANG[TUMBANG<br/>badan mati, panel muncul]
@@ -61,7 +65,7 @@ flowchart TD
   classDef proc fill:#22344f,stroke:#7ff0ff,color:#eaf7ff;
   classDef decision fill:#3a2a4d,stroke:#d6b3ff,color:#fff;
   classDef endnode fill:#1f3b2b,stroke:#5ee08a,color:#eaffef;
-  class MENU,SETUP,LOOP,TUMBANG,REVIVE,NONTON,TAMAT,RESULT,COMPLETE,NEXT,MASUKROOM,DAFTAR,AUTOSTART,BUAT,GABUNG,MATI,KEMBALI,GAMEOVER,RES2,MENU2 proc;
+  class MENU,SETUP,INPUT,TOUCH,KEY,LOOP,TUMBANG,REVIVE,NONTON,TAMAT,RESULT,COMPLETE,NEXT,MASUKROOM,DAFTAR,AUTOSTART,BUAT,GABUNG,MATI,KEMBALI,GAMEOVER,RES2,MENU2 proc;
   class LOGIN,MODE,TUNGGU,HP,BANGKIT,BONUS,HAZARD,QUEST,CEKTAMAT,REJOINKAH decision;
   class START endnode;
 ```

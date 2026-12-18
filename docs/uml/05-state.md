@@ -10,7 +10,7 @@ stateDiagram-v2
   [*] --> Alive
   Alive --> Downed : HP = 0 DAN online DAN sisa bangkit > 0
   Alive --> Havoc : HP = 0 DAN solo / semua mati
-  Downed --> Alive : auto 3 detik / R / klik panel
+  Downed --> Alive : auto 3 detik / R / klik panel / ketuk tombol sentuh
   Downed --> Spectator : sisa bangkit = 0
   Spectator --> Alive : kawan selesai stage -> bonus nyawa + 2 bangkit
   Spectator --> Havoc : semua pemain tumbang

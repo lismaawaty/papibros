@@ -8,6 +8,7 @@ flowchart LR
     P((Pemain))
     H((Host Room))
     G((Guest Room))
+    HP((Pemain Ponsel - Sentuh))
   end
 
   subgraph Sistem_Papibros["Sistem Papibros"]
@@ -28,6 +29,7 @@ flowchart LR
     UC15([TAMAT lalu ke Menu])
     UC16([Sinkron Stage dan Musuh - Host])
     UC17([Kirim Serangan ke Host - Guest])
+    UC18([Kontrol Joystick Landscape])
   end
 
   subgraph Eksternal
@@ -38,6 +40,7 @@ flowchart LR
 
   H -.->|is a| P
   G -.->|is a| P
+  HP -.->|is a| G
 
   P --> UC01
   P --> UC02
@@ -51,6 +54,7 @@ flowchart LR
   G --> UC04
   G --> UC12
   G --> UC17
+  HP --> UC18
 
   UC02 -->|include| UC05
   UC05 -->|include| UC06
@@ -59,6 +63,7 @@ flowchart LR
   UC08 -->|include| UC09
   UC09 -->|include| UC16
   UC07 -->|include| UC17
+  UC18 -->|include| UC05
   UC05 -->|extend: HP habis| UC10
   UC10 -->|extend: kawan naik stage| UC11
   UC04 -->|extend| UC12
@@ -80,8 +85,8 @@ flowchart LR
   classDef actor fill:#1f3350,stroke:#7ff0ff,color:#e8f6ff;
   classDef use fill:#2b2140,stroke:#c9a8ff,color:#fff;
   classDef ext fill:#12332a,stroke:#5ee08a,color:#eaffef;
-  class P,H,G actor;
-  class UC01,UC02,UC03,UC04,UC05,UC06,UC07,UC08,UC09,UC10,UC11,UC12,UC13,UC14,UC15,UC16,UC17 use;
+  class P,H,G,HP actor;
+  class UC01,UC02,UC03,UC04,UC05,UC06,UC07,UC08,UC09,UC10,UC11,UC12,UC13,UC14,UC15,UC16,UC17,UC18 use;
   class MQTT,API,DB ext;
 ```
 

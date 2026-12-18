@@ -6,8 +6,8 @@ Topologi produksi: perangkat pemain, Vercel, broker MQTT publik, dan penyimpanan
 flowchart TB
   subgraph Devices["Perangkat Pemain"]
     direction LR
-    A["Host<br/>PC / HP<br/>Browser Chrome/Safari<br/>localStorage akun"]
-    B["Guest<br/>HP / PC lain<br/>Browser<br/>URL: papibros.vercel.app/ludo?room=CODE"]
+    A["Host - Laptop<br/>Browser + keyboard<br/>localStorage akun"]
+    B["Guest - Ponsel landscape<br/>Browser + joystick/tombol sentuh<br/>URL: papibros.vercel.app/ludo?room=CODE"]
   end
 
   NET["Internet / DNS<br/>HTTPS :443"]
@@ -15,7 +15,7 @@ flowchart TB
 
   subgraph VercelEdge["Vercel Edge Network"]
     direction LR
-    WEB[("Static assets<br/>index.html<br/>assets/index-*.js<br/>assets/anim/*.webp")]
+    WEB[("Static assets<br/>index.html + overlay orientasi<br/>assets/index-*.js<br/>assets/anim/*.webp")]
     API["Serverless Function<br/>api/leaderboard.js"]
   end
 
@@ -50,7 +50,7 @@ Tabel deployment:
 
 | Node | Teknologi | Catatan |
 | --- | --- | --- |
-| Host / Guest | Browser modern, Phaser 3 WebGL/Canvas | Akun disimpan per perangkat di `localStorage`; tidak perlu server game milik creator. |
+| Host / Guest | Browser modern, Phaser 3 WebGL/Canvas | Akun disimpan per perangkat di `localStorage`; tidak perlu server game milik creator. Laptop (keyboard) dan ponsel (joystick) bisa masuk room yang sama. |
 | DNS / HTTPS | `papibros.vercel.app` | Invite memakai path `/ludo?room=KODE`, 6 karakter, tanpa `localhost`. |
 | Vercel Static | HTML/JS/WebP/PNG | Frontend satu build; animasi 10 WebP sheet ±282 KB total. |
 | Vercel Function | Node serverless | `GET/POST /api/leaderboard`. |

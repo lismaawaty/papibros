@@ -13,7 +13,9 @@ flowchart LR
     RESULT[Result.js<br/>hasil dan leaderboard]
     ENT[Entities<br/>Player.js, Enemy.js, Boss.js]
     SYS[Systems<br/>net.js, api.js, levels.js]
-    UI[UI<br/>HUD.js]
+    TOUCH[TouchControls.js<br/>joystick + 5 tombol sentuh]
+    UI[UI<br/>HUD.js tanpa tombol kanan bawah]
+    ORIENT[index.html<br/>overlay portrait -> landscape]
     LS[("localStorage<br/>pb_local_users, pb_token, pb_username")]
     ASSET[("Assets<br/>anim/*.webp, boss/*.png, tiles")]
 
@@ -24,10 +26,12 @@ flowchart LR
     GAME --> ENT
     GAME --> UI
     GAME --> SYS
+    GAME --> TOUCH
     MENU --> SYS
     RESULT --> SYS
     SYS --> LS
     BOOT --> ASSET
+    PH --> ORIENT
   end
 
   subgraph Vercel["Vercel Production"]
@@ -63,7 +67,9 @@ Penjelasan komponen:
 | `Systems/net.js` | Koneksi MQTT, snapshot room, `enemies[]`, `hits[]`, `highestStage`. |
 | `Systems/api.js` | Akun lokal, SHA-256 murni (LAN), klien leaderboard. |
 | `Systems/levels.js` | Stage, cycle, layout, tema, dan `nextStage()`. |
-| `HUD.js` | Panel nyawa, koin, timer, misi, flash pesan, indikator bangkit. |
+| `HUD.js` | Panel nyawa, koin, timer, misi, flash pesan, indikator bangkit. Tombol kanan bawah sudah dihapus. |
+| `TouchControls.js` | Joystick kiri + tombol `ATK/JMP/DGE/PAR/HP+`, hanya muncul di perangkat sentuh landscape. |
+| `index.html` | `viewport-fit=cover`, `touch-action:none`, overlay “Putar ke landscape”, canvas FIT. |
 | `/api/leaderboard.js` | Supabase via `DATABASE_URL`, fallback GitHub JSON via `GITHUB_TOKEN`. |
 
 Catatan: credential hanya disimpan sebagai environment variable Vercel, tidak pernah di dalam source/komponen diagram ini.

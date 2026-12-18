@@ -26,6 +26,27 @@ npm install -g @mermaid-js/mermaid-cli
 mmdc -i 03-sequence.md -o 03-sequence.svg
 ```
 
+## Versi draw.io
+
+Setiap diagram juga tersedia sebagai file draw.io yang bisa diedit langsung:
+
+- `01-use-case.drawio`
+- `02-activity.drawio`
+- `03-sequence.drawio`
+- `04-class.drawio`
+- `05-state.drawio`
+- `06-component.drawio`
+- `07-deployment.drawio`
+- `Papibros-UML-Lengkap.drawio` — semua diagram dalam satu file bertab.
+
+File draw.io dihasilkan dari `tools/generate_drawio.mjs`. Jalankan ulang setelah mengubah diagram:
+
+```bash
+node tools/generate_drawio.mjs
+```
+
+Revisi terakhir memasukkan kontrol joystick landscape, tombol sentuh, HUD tanpa tombol kanan bawah, dan room lintas platform (laptop + ponsel).
+
 ## Log kontribusi per sesi
 
 `SESSION_LOG.md` mencatat setiap sesi kerja. Jalankan dari root repo:
