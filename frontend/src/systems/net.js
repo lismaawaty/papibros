@@ -38,6 +38,7 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
 
   const players = new Map();
   let started = null;
+  let highestStage = 1;
   let lastState = null;
   let currentStatus = "connecting";
   let closed = false;
@@ -96,13 +97,15 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
   const snapshot = () => {
     const list = activePlayers();
     const host = hostId();
-    const hostPlayer = list.find((p) => p.id === host) || me;
     const anyPlaying = list.some((p) => p.playing);
+    for (const p of list) highestStage = Math.max(highestStage, Number(p.stage) || 1);
     const status = started || anyPlaying ? "playing" : list.length >= 2 ? "starting" : "waiting";
     return {
       type: "state",
       host,
-      stage: Number(started && started.stage) || Number(hostPlayer.stage) || 1,
+      // Broker publik tidak selalu mengantar topik start; stage terbesar yang
+      // pernah dikirim pemain mana pun jadi sumber kebenaran dan tidak mundur.
+      stage: Math.max(Number(started && started.stage) || 1, highestStage),
       status,
       players: list.map((p) => ({
         id: p.id,
@@ -129,6 +132,7 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
   const publishStart = (stage) => {
     if (!client || !client.connected || closed) return;
     started = { stage: Math.max(1, Math.min(999, Number(stage) || 1)), at: Date.now() };
+    highestStage = Math.max(highestStage, started.stage);
     me.playing = true;
     me.stage = started.stage;
     client.publish(
@@ -218,6 +222,7 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
         if (!Number.isFinite(age) || age < 0 || age > START_TTL_MS) return;
         const stage = Math.max(1, Math.min(999, Number(msg.stage) || 1));
         const at = Number(msg.at) || 0;
+        highestStage = Math.max(highestStage, stage);
         // Stage terbaru menang: siapa pun yang masih hidup boleh memajukan room.
         if (!started || at >= started.at) {
           const changed = !started || stage !== started.stage;
