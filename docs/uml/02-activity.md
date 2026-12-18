@@ -1,6 +1,6 @@
 # 2. Activity Diagram
 
-Alur lengkap dari Menu sampai TAMAT/result, termasuk percabangan online, tumbang-bangkit, dan akhir putaran bos.
+Alur lengkap dari Menu sampai TAMAT/result, termasuk percabangan online, tumbang-bangkit, dan akhir putaran bos. Setiap keputusan punya cabang keluar, lalu alur kembali ke gameplay atau ke awal lagi. Tidak ada cabang yang berhenti tanpa keterangan.
 
 ```mermaid
 flowchart TD
