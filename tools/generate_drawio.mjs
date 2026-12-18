@@ -67,21 +67,21 @@ const diagrams = [
     file: "02-activity.drawio",
     name: "Activity",
     nodes: [
-      { id: "start", label: "Mulai", x: 60, y: 60, w: 110, h: 50, style: "start" },
-      { id: "menu", label: "Menu", x: 60, y: 150, w: 110, h: 50, style: "node" },
-      { id: "login", label: "Sudah login?", x: 60, y: 240, w: 130, h: 60, style: "decision" },
-      { id: "mode", label: "Pilih mode", x: 60, y: 350, w: 130, h: 60, style: "decision" },
-      { id: "setup", label: "setupPhysics + HUD + musuh/bos", x: 330, y: 150, w: 230, h: 56, style: "node" },
-      { id: "input", label: "Jenis input", x: 330, y: 250, w: 130, h: 60, style: "decision" },
-      { id: "touch", label: "Joystick + ATK/JMP/DGE/PAR/HP+", x: 250, y: 360, w: 220, h: 56, style: "node" },
-      { id: "key", label: "WASD / panah + J K F E", x: 520, y: 360, w: 220, h: 56, style: "node" },
-      { id: "loop", label: "Gameplay + sinkron room", x: 400, y: 470, w: 220, h: 56, style: "node" },
-      { id: "hp", label: "HP = 0?", x: 400, y: 570, w: 130, h: 60, style: "decision" },
-      { id: "down", label: "TUMBANG -> bangkit 2x", x: 190, y: 680, w: 220, h: 56, style: "node" },
-      { id: "quest", label: "Misi selesai?", x: 640, y: 570, w: 150, h: 60, style: "decision" },
-      { id: "tamat", label: "TAMAT (stage mod 15)", x: 840, y: 470, w: 200, h: 56, style: "node" },
-      { id: "result", label: "Result", x: 840, y: 590, w: 200, h: 50, style: "node" },
-      { id: "menu2", label: "Menu / awal lagi", x: 840, y: 700, w: 200, h: 50, style: "start" },
+      { id: "start", label: "Mulai", x: 40, y: 60, w: 140, h: 50, style: "start" },
+      { id: "menu", label: "Menu", x: 40, y: 160, w: 140, h: 50, style: "node" },
+      { id: "login", label: "Sudah login?", x: 40, y: 260, w: 140, h: 60, style: "decision" },
+      { id: "mode", label: "Pilih mode", x: 40, y: 380, w: 140, h: 60, style: "decision" },
+      { id: "setup", label: "setupPhysics + HUD + musuh/bos", x: 250, y: 160, w: 220, h: 56, style: "node" },
+      { id: "input", label: "Jenis input", x: 250, y: 250, w: 140, h: 60, style: "decision" },
+      { id: "touch", label: "Joystick + ATK/JMP/DGE/PAR/HP+", x: 250, y: 340, w: 220, h: 56, style: "node" },
+      { id: "key", label: "WASD / panah + J K F E", x: 250, y: 420, w: 220, h: 56, style: "node" },
+      { id: "loop", label: "Gameplay + sinkron room", x: 550, y: 250, w: 220, h: 56, style: "node" },
+      { id: "hp", label: "HP = 0?", x: 550, y: 350, w: 140, h: 60, style: "decision" },
+      { id: "down", label: "TUMBANG, bangkit 2x", x: 550, y: 440, w: 220, h: 56, style: "node" },
+      { id: "quest", label: "Misi selesai?", x: 550, y: 540, w: 150, h: 60, style: "decision" },
+      { id: "tamat", label: "TAMAT (stage mod 15)", x: 820, y: 250, w: 220, h: 56, style: "node" },
+      { id: "result", label: "Result", x: 820, y: 390, w: 220, h: 50, style: "node" },
+      { id: "menu2", label: "Menu / awal lagi", x: 820, y: 500, w: 220, h: 50, style: "start" },
     ],
     edges: [
       ["start", "menu", ""],
@@ -280,10 +280,57 @@ function buildDiagram(diagram) {
         `</mxCell>`
     );
   }
+  const nodeMap = new Map(diagram.nodes.map((node) => [node.id, node]));
   diagram.edges.forEach(([source, target, label, kind], index) => {
+    const sn = nodeMap.get(source);
+    const tn = nodeMap.get(target);
+    let edgeStyle = kind === "dashed" ? STYLE.dashed : STYLE.edge;
+    let geometry = `<mxGeometry relative="1" as="geometry" />`;
+    if (sn && tn) {
+      const sy = sn.y + sn.h / 2;
+      const ty = tn.y + tn.h / 2;
+      const sameColumn = Math.abs(tn.x - sn.x) < 1;
+      const goRight = tn.x >= sn.x;
+      const offset = (index % 2) * 8;
+      let exitX = goRight ? 1 : 0;
+      let entryX = goRight ? 0 : 1;
+      let lane;
+      if (sameColumn) {
+        const rightMost = Math.max(sn.x + sn.w, tn.x + tn.w);
+        lane = rightMost + 20 + offset;
+        exitX = 1;
+        entryX = 1;
+      } else {
+        const sourceEdgeX = goRight ? sn.x + sn.w : sn.x;
+        const targetEdgeX = goRight ? tn.x : tn.x + tn.w;
+        const bandNodes = diagram.nodes.filter(
+          (n) =>
+            n.id !== source &&
+            n.id !== target &&
+            n.x >= Math.min(sn.x, tn.x) &&
+            n.x <= Math.max(sn.x, tn.x)
+        );
+        if (goRight) {
+          const maxRight = Math.max(sourceEdgeX, ...bandNodes.map((n) => n.x + n.w));
+          lane = Math.min(maxRight + 15 + offset, targetEdgeX - 20);
+        } else {
+          const minLeft = Math.min(sourceEdgeX, ...bandNodes.map((n) => n.x));
+          lane = Math.max(minLeft - 15 - offset, targetEdgeX + 20);
+        }
+      }
+      const points = [
+        [lane + (goRight ? offset : -offset), sy],
+        [lane + (goRight ? offset : -offset), ty],
+      ];
+      edgeStyle += `exitX=${exitX};exitY=0.5;entryX=${entryX};entryY=0.5;`;
+      geometry =
+        `<mxGeometry relative="1" as="geometry"><Array as="points">` +
+        points.map(([x, y]) => `<mxPoint x="${Math.round(x)}" y="${Math.round(y)}" />`).join("") +
+        `</Array></mxGeometry>`;
+    }
     cells.push(
-      `<mxCell id="e${index}" value="${esc(label || "")}" style="${kind === "dashed" ? STYLE.dashed : STYLE.edge}" edge="1" parent="1" source="${source}" target="${target}">` +
-        `<mxGeometry relative="1" as="geometry" />` +
+      `<mxCell id="e${index}" value="${esc(label || "")}" style="${edgeStyle}" edge="1" parent="1" source="${source}" target="${target}">` +
+        geometry +
         `</mxCell>`
     );
   });
