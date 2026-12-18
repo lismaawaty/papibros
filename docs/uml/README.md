@@ -41,4 +41,13 @@ Script ini:
 3. Commit + push ke `lismaawaty/papibros` dengan author `lismaawaty`.
 4. Jika akun GitHub aktif adalah `marcel957`, commit + push ke `marcel957/lectures-code` dengan author `marcel957` agar contribution bertambah di akun tersebut.
 
-Jika akun aktif masih `lismaawaty`, jalankan `gh auth login --web`, pilih `marcel957`, lalu ulangi script.
+Jika akun aktif masih `lismaawaty`, jalankan sekali:
+
+```bash
+gh auth login --web
+gh auth switch --user marcel957
+gh auth setup-git
+```
+
+Lalu ulangi script. Setelah selesai, boleh kembali ke `lismaawaty` dengan `gh auth switch --user lismaawaty`.
+
