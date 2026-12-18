@@ -25,7 +25,13 @@ if (-not (Test-Path $umlDrive)) { New-Item -ItemType Directory -Force -Path $uml
 Copy-Item (Join-Path $umlRepo "*") -Destination $umlDrive -Recurse -Force
 Copy-Item $PSCommandPath -Destination $umlDrive -Force
 
+function Use-GhAccount([string]$user) {
+  & $gh auth switch --user $user 2>$null | Out-Null
+  & $gh auth setup-git 2>$null | Out-Null
+}
+
 # 3. Commit + push ke lismaawaty/papibros.
+Use-GhAccount $lismaUser
 Set-Location $repo
 git add docs/uml/SESSION_LOG.md
 git diff --cached --quiet
@@ -38,13 +44,8 @@ if ($LASTEXITCODE -ne 0) {
   Write-Host "Origin sudah tidak punya perubahan baru."
 }
 
-# 4. Butuh akun marcel957 aktif untuk commit yang dihitung sebagai kontribusi marcel957.
-$account = ""
-try { $account = (& $gh api user --jq .login 2>$null) } catch {}
-if ($account -ne $marcelUser) {
-  Write-Warning "Akun GitHub aktif: '$account'. Untuk push kontribusi ke $marcelUser, jalankan: gh auth login --web lalu pilih $marcelUser, lalu ulangi script ini."
-  return
-}
+# 4. Commit + push ke marcel957/lectures-code dengan author marcel957.
+Use-GhAccount $marcelUser
 
 $email = ""
 try { $email = (& git -C $marcelClone log --format='%ae' --author=$marcelUser -1 2>$null) } catch {}
