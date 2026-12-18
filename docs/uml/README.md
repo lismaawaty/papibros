@@ -59,18 +59,8 @@ Script ini:
 
 1. Menambah baris ke `docs/uml/SESSION_LOG.md`.
 2. Menyalin seluruh folder UML ke `D:\papibros\uml`.
-3. Commit + push ke `lismaawaty/papibros` dengan author `lismaawaty`.
-4. Commit + push ke `marcel957/lectures-code` dengan author `marcel957` agar contribution bertambah di akun tersebut.
-5. Repo `marcel957/lectures-code` kini menjadi mirror seluruh source yang ter-track (frontend, backend, tools, docs, aset), bukan hanya UML. File yang diabaikan git (`.env`, kunci, `node_modules`, `dist`) tidak ikut disalin.
+3. Commit + push hanya ke `lismaawaty/papibros` dengan author `lismaawaty`.
 
-Jika akun aktif masih `lismaawaty`, jalankan sekali:
-
-```bash
-gh auth login --web
-gh auth switch --user marcel957
-gh auth setup-git
-```
-
-Lalu ulangi script. Setelah selesai, boleh kembali ke `lismaawaty` dengan `gh auth switch --user lismaawaty`.
+Tidak ada akun GitHub lain yang dipakai. Script tidak lagi menyentuh repo atau kredensial selain `lismaawaty`.
 
 

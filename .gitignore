@@ -41,9 +41,8 @@ dist/
 **/dist/
 .vite/
 
-# Working copies disimpan di satu folder proyek, bukan source resmi
+# Working copy UML disimpan di satu folder proyek, bukan source resmi
 /uml/
-/mirror/
 
 # Logs & temp
 *.log
