@@ -1,5 +1,7 @@
 # 1. Use Case Diagram
 
+Pada file `01-use-case.drawio`, aktor memakai **shape UML Actor bawaan draw.io** (`shape=umlActor`), bukan elips generik. Versi Mermaid di bawah memakai lingkaran karena Mermaid tidak memiliki simbol actor native.
+
 Aktor utama adalah **Pemain**. Khusus mode online, Pemain berperan sebagai **Host Room** atau **Guest Room**. Aktor eksternal: broker MQTT, Vercel Leaderboard API, dan penyimpanan skor.
 
 ```mermaid

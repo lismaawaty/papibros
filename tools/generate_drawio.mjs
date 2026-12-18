@@ -12,7 +12,7 @@ const esc = (value) =>
     .replace(/"/g, "&quot;");
 
 const STYLE = {
-  actor: "ellipse;whiteSpace=wrap;html=1;fillColor=#1f3350;strokeColor=#7ff0ff;fontColor=#e8f6ff;",
+  actor: "shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#1f3350;strokeColor=#7ff0ff;fontColor=#e8f6ff;",
   usecase: "rounded=1;whiteSpace=wrap;html=1;fillColor=#2b2140;strokeColor=#c9a8ff;fontColor=#ffffff;",
   ext: "shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#12332a;strokeColor=#5ee08a;fontColor=#eaffef;",
   node: "rounded=1;whiteSpace=wrap;html=1;fillColor=#22344f;strokeColor=#7ff0ff;fontColor=#eaf7ff;",
@@ -28,10 +28,10 @@ const diagrams = [
     file: "01-use-case.drawio",
     name: "Use Case",
     nodes: [
-      { id: "p", label: "Pemain", x: 40, y: 100, w: 130, h: 60, style: "actor" },
-      { id: "h", label: "Host Room<br/>(laptop)", x: 40, y: 200, w: 130, h: 60, style: "actor" },
-      { id: "g", label: "Guest Room<br/>(ponsel)", x: 40, y: 300, w: 130, h: 60, style: "actor" },
-      { id: "hp", label: "Pemain Ponsel<br/>(sentuh)", x: 40, y: 400, w: 130, h: 60, style: "actor" },
+      { id: "p", label: "Pemain", x: 70, y: 70, w: 60, h: 100, style: "actor" },
+      { id: "h", label: "Host Room<br/>(laptop)", x: 70, y: 200, w: 60, h: 100, style: "actor" },
+      { id: "g", label: "Guest Room<br/>(ponsel)", x: 70, y: 330, w: 60, h: 100, style: "actor" },
+      { id: "hp", label: "Pemain Ponsel<br/>(sentuh)", x: 70, y: 460, w: 60, h: 100, style: "actor" },
       { id: "uc1", label: "Login / Daftar per Perangkat", x: 330, y: 40, w: 250, h: 56, style: "usecase" },
       { id: "uc4", label: "Gabung Room via Kode / URL", x: 330, y: 130, w: 250, h: 56, style: "usecase" },
       { id: "uc5", label: "Jalani Stage", x: 330, y: 220, w: 250, h: 56, style: "usecase" },
