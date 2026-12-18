@@ -3,6 +3,7 @@ import Player from "../entities/Player.js";
 import Enemy from "../entities/Enemy.js";
 import Boss from "../entities/Boss.js";
 import HUD from "../ui/HUD.js";
+import TouchControls from "../systems/touchControls.js";
 import api, { getUsername } from "../systems/api.js";
 import {
   levelIndexFor,
@@ -127,6 +128,8 @@ export default class Game extends Phaser.Scene {
     this.setupBackdrop();
     this.hud = new HUD(this);
     if (this.online) this.buildReviveUi();
+    this.touchControls = new TouchControls(this);
+    if (this.touchControls.enabled && this.reviveCounter) this.reviveCounter.setPosition(196, 468);
     this.hud.setStage(`${this.levelConfig.name} · P${this.cycle}`);
     if (this.boss) {
       this.time.delayedCall(320, () => {
@@ -2216,11 +2219,26 @@ export default class Game extends Phaser.Scene {
     const JD = Phaser.Input.Keyboard.JustDown;
 
     if (!this.multiplayer) {
-      const jumpJust = JD(this.cursors.up) || JD(this.keyW);
-      const jumpHeld = this.cursors.up.isDown || this.keyW.isDown;
-      const dashJust = JD(this.keyShift) || JD(this.keyX);
-      const downHeld = this.cursors.down.isDown || this.keyS.isDown;
-      this.player.handleInput(this.cursors, { a: this.keyA, d: this.keyD }, jumpJust, jumpHeld, dashJust, downHeld);
+      const t = this.touchControls && this.touchControls.enabled ? this.touchControls.read() : null;
+      const jumpJust = JD(this.cursors.up) || JD(this.keyW) || Boolean(t && t.jumpJust);
+      const jumpHeld = this.cursors.up.isDown || this.keyW.isDown || Boolean(t && t.jumpHeld);
+      const dashJust = JD(this.keyShift) || JD(this.keyX) || Boolean(t && t.dashJust);
+      const downHeld = this.cursors.down.isDown || this.keyS.isDown || Boolean(t && t.downHeld);
+      const cursors = t
+        ? {
+            left: { isDown: this.cursors.left.isDown || t.cursors.left.isDown },
+            right: { isDown: this.cursors.right.isDown || t.cursors.right.isDown },
+            up: { isDown: this.cursors.up.isDown || t.cursors.up.isDown },
+            down: { isDown: this.cursors.down.isDown || t.cursors.down.isDown },
+          }
+        : this.cursors;
+      const keys = t
+        ? {
+            a: { isDown: this.keyA.isDown || t.keys.a.isDown },
+            d: { isDown: this.keyD.isDown || t.keys.d.isDown },
+          }
+        : { a: this.keyA, d: this.keyD };
+      this.player.handleInput(cursors, keys, jumpJust, jumpHeld, dashJust, downHeld);
     } else {
       this.player.handleInput(
         this.noArrows,

@@ -22,7 +22,6 @@ export default class HUD {
     this.buildTimerPanel();
     this.buildQuestPanel();
     this.buildPotionPanel();
-    this.buildActionButtons();
     if (scene.multiplayer) this.buildSecondPanel();
     this.buildDialogue();
     this.buildFlash();
@@ -272,49 +271,6 @@ export default class HUD {
 
   setStage(code) {
     if (this.stageText && this.stageText.text !== code) this.stageText.setText(code.toUpperCase());
-  }
-
-  actionButton(x, y, w, icon, label, keyText, color, cb) {
-    const b = this.scene.add
-      .rectangle(x, y, w, 40, 0x0b1424, 0.92)
-      .setOrigin(0, 0)
-      .setStrokeStyle(2, color)
-      .setScrollFactor(0)
-      .setDepth(205)
-      .setInteractive({ useHandCursor: true });
-    this.scene.add
-      .image(x + 17, y + 19, icon)
-      .setScale(icon === "sword" ? 0.9 : 0.75)
-      .setScrollFactor(0)
-      .setDepth(206);
-    this.scene.add
-      .text(x + 34, y + 19, `${label}  ${keyText}`, {
-        fontFamily: "VT323, monospace",
-        fontSize: "18px",
-        color: WHITE,
-      })
-      .setOrigin(0, 0.5)
-      .setScrollFactor(0)
-      .setDepth(206);
-    b.on("pointerover", () => b.setFillStyle(0x182941, 0.96));
-    b.on("pointerout", () => b.setFillStyle(0x0b1424, 0.92));
-    b.on("pointerdown", cb);
-    return b;
-  }
-
-  buildActionButtons() {
-    const y = 494;
-    const ws = 120;
-    const p1 = [586, 706, 826];
-    this.actionButton(p1[0], y, ws, "sword", "SERANG", "KLIK", 0xf6c945, () => this.scene.attack(0));
-    this.actionButton(p1[1], y, ws, "glow", "DODGE", "SPASI", 0x8be9fd, () => this.scene.dodge(0));
-    this.actionButton(p1[2], y, ws, "heart", "PARRY", "KANAN", 0xff8fa3, () => this.scene.parry(0));
-    if (this.scene.multiplayer) {
-      const p2 = [14, 134, 254];
-      this.actionButton(p2[0], y, ws, "sword", "SERANG", "M", 0x8fd8ff, () => this.scene.attack(1));
-      this.actionButton(p2[1], y, ws, "glow", "DODGE", "I", 0x8be9fd, () => this.scene.dodge(1));
-      this.actionButton(p2[2], y, ws, "heart", "PARRY", "O", 0xff8fa3, () => this.scene.parry(1));
-    }
   }
 
   buildSecondPanel() {
