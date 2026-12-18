@@ -2,7 +2,7 @@ param(
   [string]$Message = "Sesi kerja Papibros"
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
 
 $repo        = Split-Path -Parent $PSScriptRoot
 $umlRepo     = Join-Path $repo "docs\uml"
@@ -26,8 +26,8 @@ Copy-Item (Join-Path $umlRepo "*") -Destination $umlDrive -Recurse -Force
 Copy-Item $PSCommandPath -Destination $umlDrive -Force
 
 function Use-GhAccount([string]$user) {
-  & $gh auth switch --user $user 2>$null | Out-Null
-  & $gh auth setup-git 2>$null | Out-Null
+  & $gh auth switch --user $user *> $null
+  & $gh auth setup-git *> $null
 }
 
 # 3. Commit + push ke lismaawaty/papibros.
