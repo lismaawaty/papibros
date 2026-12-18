@@ -2,15 +2,15 @@
 
 Pada file `01-use-case.drawio`, aktor memakai **shape UML Actor bawaan draw.io** (`shape=umlActor`), bukan elips generik. Versi Mermaid di bawah memakai lingkaran karena Mermaid tidak memiliki simbol actor native.
 
-Aktor utama adalah **Pemain**. Khusus mode online, Pemain berperan sebagai **Host Room** atau **Guest Room**. Aktor eksternal: broker MQTT, Vercel Leaderboard API, dan penyimpanan skor.
+Aktor utama adalah **Pemain 1 sampai Pemain 4**, sesuai batas empat pemain per room. Aktor eksternal: broker MQTT, Vercel Leaderboard API, dan penyimpanan skor.
 
 ```mermaid
 flowchart LR
   subgraph Aktor
-    P((Pemain))
-    H((Host Room))
-    G((Guest Room))
-    HP((Pemain Ponsel - Sentuh))
+    P((Pemain 1 - Host, laptop))
+    H((Pemain 2 - Guest, laptop))
+    G((Pemain 3 - Guest, ponsel))
+    HP((Pemain 4 - Ponsel, sentuh))
   end
 
   subgraph Sistem_Papibros["Sistem Papibros"]
@@ -40,10 +40,6 @@ flowchart LR
     DB[(Supabase / GitHub JSON)]
   end
 
-  H -.->|is a| P
-  G -.->|is a| P
-  HP -.->|is a| G
-
   P --> UC01
   P --> UC02
   P --> UC05
@@ -55,8 +51,10 @@ flowchart LR
 
   G --> UC04
   G --> UC12
-  G --> UC17
+  G --> UC18
+
   HP --> UC18
+  HP --> UC05
 
   UC02 -->|include| UC05
   UC05 -->|include| UC06

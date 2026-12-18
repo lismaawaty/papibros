@@ -288,7 +288,7 @@ export default class MenuScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.add
-      .text(cx, 520, "A/D gerak  ·  W lompat  ·  SPASI dodge  ·  KLIK serang/parry", {
+      .text(cx, 520, "A/D atau joystick gerak  ·  W/JMP lompat  ·  SPASI/DGE dodge  ·  KLIK/ATK serang", {
         fontFamily: "VT323, monospace",
         fontSize: "15px",
         color: "#6f83b3",
@@ -527,7 +527,7 @@ export default class MenuScene extends Phaser.Scene {
           this.busy = false;
           this.create();
           if (this.message && this.message.active) {
-            this.message.setText("MODE LOKAL perangkat ini — online butuh server").setColor(GOLD);
+            this.message.setText("Main lokal di perangkat ini. Mabar lewat room online.").setColor(GOLD);
           }
           return;
         } catch (localErr) {
@@ -671,7 +671,7 @@ export default class MenuScene extends Phaser.Scene {
     add(this.add.rectangle(cx, 510, 460, 56, 0x061421, 0.97).setStrokeStyle(1, 0x2f8f8f));
     add(
       this.add
-        .text(cx, 491, `ROOM ${room.code} — SALIN / BAGIKAN WA`, {
+        .text(cx, 491, `ROOM ${room.code}, salin atau bagikan via WA`, {
           fontFamily: "VT323, monospace",
           fontSize: "15px",
           color: GOLD,
@@ -706,7 +706,7 @@ export default class MenuScene extends Phaser.Scene {
 
     button(cx - 165, 92, "SALIN", 0x2f6fb5, () => this.copyText(room.invite));
     button(cx - 55, 92, "BAGIKAN WA", 0x128c7e, () => {
-      const url = `https://wa.me/?text=${encodeURIComponent(room.invite + "  — gabung mabar Papibros")}`;
+      const url = `https://wa.me/?text=${encodeURIComponent(room.invite + "  gabung mabar Papibros")}`;
       window.open(url, "_blank", "noopener,noreferrer");
     });
     if (isHost) {
@@ -749,7 +749,7 @@ export default class MenuScene extends Phaser.Scene {
         if (!code) throw new Error("Room tidak diterima server");
         this.connectRoom({ code, token, username: getUsername() || "PEMAIN", isHost: true });
         if (this.message && this.message.active) {
-          this.message.setText(`ROOM ${code} — bagikan linknya`).setColor(GREEN);
+          this.message.setText(`ROOM ${code}, bagikan linknya`).setColor(GREEN);
         }
       } else {
         const raw = ((this.roomInput && this.roomInput.value) || "").trim();

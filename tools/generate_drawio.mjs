@@ -12,7 +12,7 @@ const esc = (value) =>
     .replace(/"/g, "&quot;");
 
 const STYLE = {
-  actor: "shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#1f3350;strokeColor=#7ff0ff;fontColor=#e8f6ff;",
+  actor: "shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#e8f6ff;strokeColor=#1f3350;fontColor=#0b1221;fontSize=14;",
   usecase: "rounded=1;whiteSpace=wrap;html=1;fillColor=#2b2140;strokeColor=#c9a8ff;fontColor=#ffffff;",
   ext: "shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#12332a;strokeColor=#5ee08a;fontColor=#eaffef;",
   node: "rounded=1;whiteSpace=wrap;html=1;fillColor=#22344f;strokeColor=#7ff0ff;fontColor=#eaf7ff;",
@@ -28,10 +28,10 @@ const diagrams = [
     file: "01-use-case.drawio",
     name: "Use Case",
     nodes: [
-      { id: "p", label: "Pemain", x: 70, y: 70, w: 60, h: 100, style: "actor" },
-      { id: "h", label: "Host Room<br/>(laptop)", x: 70, y: 200, w: 60, h: 100, style: "actor" },
-      { id: "g", label: "Guest Room<br/>(ponsel)", x: 70, y: 330, w: 60, h: 100, style: "actor" },
-      { id: "hp", label: "Pemain Ponsel<br/>(sentuh)", x: 70, y: 460, w: 60, h: 100, style: "actor" },
+      { id: "p", label: "Pemain 1<br/>(Host, laptop)", x: 70, y: 70, w: 60, h: 100, style: "actor" },
+      { id: "h", label: "Pemain 2<br/>(Guest, laptop)", x: 70, y: 200, w: 60, h: 100, style: "actor" },
+      { id: "g", label: "Pemain 3<br/>(Guest, ponsel)", x: 70, y: 330, w: 60, h: 100, style: "actor" },
+      { id: "hp", label: "Pemain 4<br/>(Ponsel, sentuh)", x: 70, y: 460, w: 60, h: 100, style: "actor" },
       { id: "uc1", label: "Login / Daftar per Perangkat", x: 330, y: 40, w: 250, h: 56, style: "usecase" },
       { id: "uc4", label: "Gabung Room via Kode / URL", x: 330, y: 130, w: 250, h: 56, style: "usecase" },
       { id: "uc5", label: "Jalani Stage", x: 330, y: 220, w: 250, h: 56, style: "usecase" },
@@ -45,12 +45,13 @@ const diagrams = [
       { id: "db", label: "Supabase / GitHub JSON", x: 940, y: 480, w: 180, h: 60, style: "ext" },
     ],
     edges: [
-      ["h", "p", "is a", "dashed"],
-      ["g", "p", "is a", "dashed"],
-      ["hp", "g", "is a", "dashed"],
       ["p", "uc1", ""],
+      ["p", "uc5", ""],
+      ["p", "uc13", ""],
+      ["h", "uc4", ""],
       ["h", "uc16", ""],
       ["g", "uc4", ""],
+      ["g", "uc18", ""],
       ["hp", "uc18", ""],
       ["uc4", "uc5", "include", "dashed"],
       ["uc18", "uc5", "include", "dashed"],

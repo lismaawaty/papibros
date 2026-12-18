@@ -265,7 +265,7 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
           this.lastBreathAt = time + (Math.abs(dx) > 300 ? 2600 : 3400) / this.skillScale;
           this.playAnim("special", true);
           this.actionUntil = time + 620;
-          this.scene.hud.flash("NAGA MENYEMBUR — DODGE!", 900);
+          this.scene.hud.flash("NAGA MENYEMBUR! DODGE!", 900);
           this.scene.spawnProjectile({
             x: this.x + this.dir * 40,
             y: this.y - 56,

@@ -101,7 +101,7 @@ export default class ResultScene extends Phaser.Scene {
     this.buildBoard(cx);
 
     this.add
-      .text(cx, 518, "ENTER  main lagi      ESC  menu", {
+      .text(cx, 518, "ENTER / ketuk tombol  ·  ESC menu", {
         fontFamily: "VT323, monospace",
         fontSize: "15px",
         color: "#57698c",
@@ -175,8 +175,8 @@ export default class ResultScene extends Phaser.Scene {
     g.fillRect(x + w - s, y + h - 2, s, 2);
     g.fillRect(x + w - 2, y + h - s, 2, s);
     g.fillStyle(0x223147, 1);
-    g.fillRect(x + 24, y + 54, w - 48, 1);
-    g.fillRect(x + 24, y + 106, w - 48, 1);
+    g.fillRect(x + 40, y + 56, w - 80, 1);
+    g.fillRect(x + 40, y + 108, w - 80, 1);
 
     const stat = (label, value, col, row, color = WHITE) => {
       const lx = x + 28 + col * 278;

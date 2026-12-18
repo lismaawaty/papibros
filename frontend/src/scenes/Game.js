@@ -144,7 +144,7 @@ export default class Game extends Phaser.Scene {
     if (this.stage > 1 && (this.stage - 1) % 3 === 0) {
       this.time.delayedCall(450, () => {
         if (!this.finished && !this.cutscene) {
-          this.hud.flash(`PUTARAN ${this.cycle} — ${this.levelConfig.name}`, 2200);
+          this.hud.flash(`PUTARAN ${this.cycle}, ${this.levelConfig.name}`, 2200);
         }
       });
     }
@@ -581,17 +581,9 @@ export default class Game extends Phaser.Scene {
       vignette.fillRect(SKY_W - (i + 1) * 22, 0, 22, SKY_H);
     }
 
-    // Border rune mengikuti warna bos putaran ini.
+    // Warna bos tetap terlihat lewat tint lantai dan aura, tanpa garis
+    // yang memotong panel HUD di pinggir layar.
     const accent = theme.accent || 0xff3b2f;
-    const border = this.add.graphics().setScrollFactor(0).setDepth(91);
-    border.lineStyle(3, accent, 0.5);
-    border.strokeRect(5, 5, SKY_W - 10, SKY_H - 10);
-    border.lineStyle(1, accent, 0.22);
-    border.strokeRect(12, 12, SKY_W - 24, SKY_H - 24);
-    border.fillStyle(accent, 0.6);
-    [[5, 5], [SKY_W - 11, 5], [5, SKY_H - 11], [SKY_W - 11, SKY_H - 11]].forEach(([x, y]) => {
-      border.fillRect(x, y, 6, 6);
-    });
 
     if (this.levelConfig.boss) {
       const aura = this.add
@@ -881,10 +873,10 @@ export default class Game extends Phaser.Scene {
     if (this.revivesLeft > 0) {
       const left = Math.max(0, Math.ceil((this.reviveAt - this.time.now) / 1000));
       text = left > 0
-        ? `TUMBANG — BANGKIT DALAM ${left} DETIK  ·  R / KLIK`
-        : "TUMBANG — BANGKIT SEKARANG  ·  R / KLIK";
+        ? `TUMBANG. BANGKIT DALAM ${left} DETIK  ·  R / KLIK`
+        : "TUMBANG. BANGKIT SEKARANG  ·  R / KLIK";
     } else {
-      text = "NYAWA HABIS — TUNGGU KAWAN SELESAIKAN LEVEL";
+      text = "NYAWA HABIS. TUNGGU KAWAN SELESAIKAN LEVEL";
     }
     if (this.reviveText.text !== text) this.reviveText.setText(text);
   }
@@ -1938,10 +1930,10 @@ export default class Game extends Phaser.Scene {
             }
             this.flashDamage();
             this.cameras.main.shake(360, 0.014);
-            this.hud.flash("NAGA MENYEMBUR — MATI!", 1400);
+            this.hud.flash("NAGA MENYEMBUR! MATI!", 1400);
             cleanup();
             if (this.online && p === this.player) {
-              this.downPlayer(p, "NAGA MENYEMBUR — MATI!");
+              this.downPlayer(p, "NAGA MENYEMBUR! MATI!");
             } else {
               p.lives = 0;
               p.isDead = true;
@@ -1995,7 +1987,7 @@ export default class Game extends Phaser.Scene {
 
     // Phaser tidak menghapus Collider saat objeknya di-destroy. Tanpa ini,
     // setiap gelombang meninggalkan 1-2 collider mati yang tetap diproses tiap
-    // frame sampai scene ganti — penyebab utama lag berat di pertarungan bos.
+    // frame sampai scene ganti, penyebab utama lag berat di pertarungan bos.
     const colliders = [];
     let removed = false;
     const cleanup = () => {
