@@ -48,21 +48,31 @@ if ($LASTEXITCODE -ne 0) {
 Use-GhAccount $marcelUser
 
 $email = ""
-try { $email = (& git -C $marcelClone log --format='%ae' --author=$marcelUser -1 2>$null) } catch {}
+try {
+  $history = @(& git -C $marcelClone log --format='%ae' --author=$marcelUser -20 2>$null)
+  $email = $history | Where-Object { $_ -and $_ -notlike '*users.noreply.github.com' } | Select-Object -First 1
+} catch {}
 if (-not $email) { try { $email = (& $gh api user --jq .email 2>$null) } catch {} }
 if (-not $email) { $email = "$marcelUser@users.noreply.github.com" }
 
-# 5. Commit + push ke marcel957/lectures-code dengan author marcel957.
+# 5. Sync seluruh source yang ter-track ke marcel957/lectures-code dengan author marcel957.
 if (-not (Test-Path (Join-Path $marcelClone ".git"))) {
   $parent = Split-Path -Parent $marcelClone
   if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
   & $gh repo clone "$marcelUser/lectures-code" -- $marcelClone
 }
 Set-Location $marcelClone
-$dest = Join-Path $marcelClone "docs\uml"
-if (-not (Test-Path $dest)) { New-Item -ItemType Directory -Force -Path $dest | Out-Null }
-Copy-Item (Join-Path $umlRepo "*") -Destination $dest -Recurse -Force
-git add .
+Get-ChildItem -Force | Where-Object { $_.Name -ne ".git" } | Remove-Item -Recurse -Force
+$tracked = @(& git -C $repo ls-files)
+foreach ($file in $tracked) {
+  if (-not $file) { continue }
+  $relative = $file -replace "/", [IO.Path]::DirectorySeparatorChar
+  $target = Join-Path $marcelClone $relative
+  $parentDir = Split-Path -Parent $target
+  if (-not (Test-Path $parentDir)) { New-Item -ItemType Directory -Force -Path $parentDir | Out-Null }
+  Copy-Item (Join-Path $repo $relative) -Destination $target -Force
+}
+git add -A
 git diff --cached --quiet
 if ($LASTEXITCODE -ne 0) {
   git -c user.name=$marcelUser -c user.email=$email commit -m "Session log: $Message"
