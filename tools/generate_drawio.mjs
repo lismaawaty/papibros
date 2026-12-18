@@ -285,6 +285,42 @@ const diagrams = [
       ["git", "static", "git push"],
     ],
   },
+  {
+    file: "08-er-diagram.drawio",
+    name: "ER Diagram - Supabase",
+    nodes: [
+      {
+        id: "players",
+        label: "players<br/>id PK, username UK, email UK<br/>password_hash, created_at<br/>is_active",
+        x: 60, y: 80, w: 260, h: 140, style: "node",
+      },
+      {
+        id: "levels",
+        label: "levels<br/>id PK, code UK<br/>name, is_published<br/>created_at",
+        x: 430, y: 80, w: 250, h: 130, style: "node",
+      },
+      {
+        id: "runs",
+        label: "runs<br/>id PK<br/>player_id FK, level_id FK<br/>status, started_at, finished_at<br/>time_ms, coins, score, validated",
+        x: 800, y: 70, w: 280, h: 170, style: "node",
+      },
+      {
+        id: "rooms",
+        label: "rooms<br/>code PK<br/>host_username (logis ke players)<br/>stage, status<br/>created_at, updated_at",
+        x: 60, y: 370, w: 260, h: 150, style: "node",
+      },
+      {
+        id: "leaderboard",
+        label: "leaderboard<br/>id PK, name<br/>stage, score, coins, time_ms<br/>created_at<br/>dibuat otomatis oleh API",
+        x: 800, y: 380, w: 280, h: 150, style: "node",
+      },
+    ],
+    edges: [
+      ["players", "runs", "1 : N (player_id)", null, { lane: 745, side: "right" }],
+      ["levels", "runs", "1 : N (level_id)", null, { lane: 760, side: "right" }],
+      ["players", "rooms", "1 : N (host_username, logis)", "dashed", { lane: 350, side: "right" }],
+    ],
+  },
 ];
 
 function buildDiagram(diagram) {

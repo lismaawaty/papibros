@@ -12,6 +12,7 @@ Diagram:
 5. [State Machine](05-state.md) — state Player, Boss, Room, dan Run/Stage.
 6. [Component](06-component.md) — komponen frontend, Vercel, MQTT, dan penyimpanan skor.
 7. [Deployment](07-deployment.md) — perangkat, jaringan, Vercel edge, serverless, MQTT, dan storage.
+8. [ER Diagram](08-er-diagram.md) — schema Supabase: `players`, `levels`, `runs`, `rooms`, dan `leaderboard`.
 
 Catatan:
 
@@ -37,6 +38,7 @@ Setiap diagram juga tersedia sebagai file draw.io yang bisa diedit langsung:
 - `05-state.drawio`
 - `06-component.drawio`
 - `07-deployment.drawio`
+- `08-er-diagram.drawio`
 - `Papibros-UML-Lengkap.drawio` — semua diagram dalam satu file bertab.
 
 File draw.io dihasilkan dari `tools/generate_drawio.mjs`. Jalankan ulang setelah mengubah diagram:
