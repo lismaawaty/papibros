@@ -25,3 +25,20 @@ Cara render ke PNG/SVG (opsional):
 npm install -g @mermaid-js/mermaid-cli
 mmdc -i 03-sequence.md -o 03-sequence.svg
 ```
+
+## Log kontribusi per sesi
+
+`SESSION_LOG.md` mencatat setiap sesi kerja. Jalankan dari root repo:
+
+```powershell
+tools\session_contribution.bat "Ringkasan sesi"
+```
+
+Script ini:
+
+1. Menambah baris ke `docs/uml/SESSION_LOG.md`.
+2. Menyalin seluruh folder UML ke `D:\uml`.
+3. Commit + push ke `lismaawaty/papibros` dengan author `lismaawaty`.
+4. Jika akun GitHub aktif adalah `marcel957`, commit + push ke `marcel957/lectures-code` dengan author `marcel957` agar contribution bertambah di akun tersebut.
+
+Jika akun aktif masih `lismaawaty`, jalankan `gh auth login --web`, pilih `marcel957`, lalu ulangi script.
