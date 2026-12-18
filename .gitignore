@@ -6,7 +6,25 @@
 **/.env.*
 !**/.env.example
 *.pem
+**/*.pem
 *.key
+**/*.key
+*.p12
+**/*.p12
+*.pfx
+**/*.pfx
+*.jks
+**/*.jks
+*.keystore
+**/*.keystore
+credentials*.json
+**/credentials*.json
+service-account*.json
+**/service-account*.json
+token*.json
+**/token*.json
+*secret*.json
+**/*secret*.json
 
 # Python
 .venv/
