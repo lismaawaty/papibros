@@ -42,6 +42,7 @@ export default class Game extends Phaser.Scene {
         ? dataStage
         : stageForLevelCode((data && data.levelCode) || LEVEL_CODE);
     this.cycle = cycleForStage(this.stage);
+    this.worldWidth = WORLD_W;
     this.bossKind = ((this.cycle - 1) % 5) + 1;
     this.levelConfig = levelByStage(this.stage);
     this.theme = themeForStage(this.stage);
@@ -68,6 +69,7 @@ export default class Game extends Phaser.Scene {
     this._reviveEvent = null;
     this._onlineGameOverTimer = null;
     this._lastNetState = null;
+    this._netEnemiesReady = false;
     this.timer = 0;
     this.runId = null;
     this.coinsCount = 0;
@@ -174,12 +176,27 @@ export default class Game extends Phaser.Scene {
 
     cfg.coins.forEach(([x, y]) => this.addCoin(x, y));
     cfg.potions.forEach(([x, y]) => this.addPotion(x, y));
-    cfg.enemies.forEach(([x, y], i) => this.enemies.push(new Enemy(this, x, y, i)));
+    if (this.bossKind === 5) {
+      // Naga: semua jenis minion hadir dan jumlahnya dua kali lipat.
+      const total = cfg.enemies.length * 2;
+      for (let i = 0; i < total; i++) {
+        const [x, y] = cfg.enemies[i % cfg.enemies.length];
+        const kind = (i % 5) + 1;
+        const jitter = i < cfg.enemies.length ? 0 : 28;
+        this.addMinion(Phaser.Math.Clamp(x + jitter, 60, WORLD_W - 60), y, i, kind);
+      }
+    } else {
+      cfg.enemies.forEach(([x, y], i) => this.addMinion(x, y, i, this.bossKind));
+    }
 
     if (cfg.boss) {
       this.boss = new Boss(this, cfg.bossX, GROUND_Y);
       this.enemies.push(this.boss);
+      this.physics.add.collider(this.boss, this.tiles);
+      this.physics.add.overlap(this.boss, this.hazards, () => this.onEnemyHazard(this.boss), null, this);
+      this.boss.netControlled = false;
     }
+    this.quest.targetEnemies = this.enemies.filter((e) => !e.isBoss).length;
 
     this.npc = this.add.sprite(250, GROUND_Y, "npc").setOrigin(0.5, 1).setDepth(7);
     this.npcMark = this.add
@@ -364,7 +381,6 @@ export default class Game extends Phaser.Scene {
   /* ---------------- systems ---------------- */
 
   setupPhysics() {
-    this.enemies.forEach((e) => this.physics.add.collider(e, this.tiles));
     this.players.forEach((p) => {
       this.physics.add.collider(p, this.tiles);
       this.physics.add.overlap(p, this.hazards, () => this.onHazard(p), null, this);
@@ -1096,6 +1112,18 @@ export default class Game extends Phaser.Scene {
         ? state.host === this.localNetworkId
         : false;
 
+    const players = Array.isArray(state.players) ? state.players : [];
+    const hostPlayer = players.find((p) => p && p.id === state.host);
+    if (hostPlayer && hostPlayer.victory && !this.finished) {
+      this.victory = true;
+      this.finish(false);
+      return;
+    }
+    this.applyEnemyHits(state);
+    if (!this.isLocalHost && hostPlayer && Array.isArray(hostPlayer.enemies)) {
+      this.applyEnemyState(hostPlayer.enemies);
+    }
+
     const stage = Number(state.stage);
     if (
       !this.transitioning &&
@@ -1114,6 +1142,149 @@ export default class Game extends Phaser.Scene {
     }
   }
 
+  enemySnapshot() {
+    return this.enemies.map((e, id) => {
+      if (!e) return { id, alive: false };
+      const alive = e.alive !== false && !e.destroyed;
+      return {
+        id,
+        kind: e.kind || 1,
+        x: Math.round(e.x),
+        y: Math.round(e.y),
+        hp: alive && Number.isFinite(e.hp) ? e.hp : 0,
+        alive,
+        boss: e.isBoss === true,
+        dir: e.dir >= 0 ? 1 : -1,
+      };
+    });
+  }
+
+  applyEnemyState(blob) {
+    if (!Array.isArray(blob) || !blob.length) return;
+    this._netEnemiesReady = true;
+    for (let i = 0; i < blob.length; i++) {
+      const s = blob[i];
+      let e = this.enemies[i];
+      if (!e || e.destroyed || Boolean(e.isBoss) !== Boolean(s.boss)) {
+        if (s.boss) continue;
+        e = this.summonMinion(s.x, s.kind || 1, true);
+        if (!e) continue;
+      }
+      e.netControlled = true;
+      if (s.alive === false) {
+        if (e.alive) {
+          e.alive = false;
+          if (e.body) e.body.enable = false;
+          e.setVisible(false);
+          if (e.bar) e.bar.setVisible(false);
+          if (e.weakGlow) e.weakGlow.setVisible(false);
+          if (e.alertText) e.alertText.setVisible(false);
+        }
+        continue;
+      }
+      e.alive = true;
+      if (e.body && !e.body.enable) e.body.enable = true;
+      e.setVisible(true);
+      if (e.bar) {
+        e.bar.setVisible(true);
+        e.bar.setPosition(s.x, s.y - (e.barOffset || 90));
+      }
+      if (e.weakGlow) e.weakGlow.setVisible(true);
+      if (e.body && e.body.reset) e.body.reset(s.x, s.y);
+      else e.setPosition(s.x, s.y);
+      if (Number.isFinite(s.hp) && Number.isFinite(e.hp)) {
+        e.hp = s.hp;
+        if (typeof e.syncBar === "function") e.syncBar();
+      }
+      if (s.dir) {
+        e.dir = s.dir >= 0 ? 1 : -1;
+        e.setFlipX(e.dir < 0);
+      }
+    }
+    for (let i = blob.length; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e && e.alive && !e.isBoss) {
+        e.alive = false;
+        if (e.body) e.body.enable = false;
+        e.setVisible(false);
+      }
+    }
+  }
+
+  applyEnemyHits(state) {
+    if (!this.isLocalHost || !Array.isArray(state.players)) return;
+    for (const p of state.players) {
+      if (!Array.isArray(p.hits) || !p.hits.length) continue;
+      for (const h of p.hits) {
+        const e = this.enemies[Number(h && h.id)];
+        if (!e || !e.alive || e.netControlled) continue;
+        if (e.isBoss) {
+          e.hurt(Number(h.amount) || 1, h.source || "slash");
+          continue;
+        }
+        if (typeof e.stomp === "function" && e.stomp()) {
+          this.coinsCount += 2;
+          this.quest.enemyKills++;
+          this.spawnBurst(e.x, e.y - 18, 0x9be7a0, 12);
+          this.checkQuest();
+          this.updateHud();
+        }
+      }
+    }
+  }
+
+  sendEnemyHit(e, amount = 1, source = "slash") {
+    if (!this.online || this.isLocalHost || !e) return;
+    const id = this.enemies.indexOf(e);
+    if (id < 0 || typeof this.room.send !== "function") return;
+    this.room.send({ hits: [{ id, amount, source }] });
+  }
+
+  onEnemyHazard(e) {
+    if (!e || !e.alive) return;
+    if (e.isBoss) {
+      this.recoverBoss(e);
+      return;
+    }
+    // Di room, host yang memutuskan kapan minion mati; guest hanya menampilkan.
+    if (this.online && !this.isLocalHost) return;
+    e.stomp();
+  }
+
+  recoverBoss(boss) {
+    if (!boss || !boss.alive || boss.netControlled) return;
+    let x = Phaser.Math.Clamp(boss.x, 80, WORLD_W - 80);
+    let ground = this.groundYAt(x, GROUND_Y - 20);
+    if (ground >= SKY_H) {
+      for (let d = 32; d < WORLD_W; d += 32) {
+        const candidates = [x - d, x + d];
+        let found = false;
+        for (const cand of candidates) {
+          if (cand < 40 || cand > WORLD_W - 40) continue;
+          const g = this.groundYAt(cand, GROUND_Y - 20);
+          if (g < SKY_H) {
+            x = cand;
+            ground = g;
+            found = true;
+            break;
+          }
+        }
+        if (found) break;
+      }
+    }
+    const y = ground < SKY_H ? ground - 4 : GROUND_Y - 4;
+    if (boss.body && boss.body.reset) boss.body.reset(x, y);
+    else boss.setPosition(x, y);
+    boss.setVelocity(0, 0);
+    if (boss.bar) boss.bar.setPosition(x, y - (boss.barOffset || 90));
+    this.hud.flash(`${boss.bossName} KEMBALI KE ARENA!`, 1300);
+    this.spawnBurst(x, y - 50, 0xff6b6b, 10);
+  }
+
+  isRemoteEnemy(e) {
+    return Boolean(e && this.online && !this.isLocalHost && e.netControlled);
+  }
+
   updateNetwork(time) {
     if (!this.online || !this.room) return;
     this.interpolateRemoteAvatars();
@@ -1127,6 +1298,8 @@ export default class Game extends Phaser.Scene {
       flip: this.player.flipX,
       stage: this.stage,
       alive: !this.player.isDead,
+      victory: this.victory,
+      enemies: this.isLocalHost ? this.enemySnapshot() : [],
     });
   }
 
@@ -1179,6 +1352,13 @@ export default class Game extends Phaser.Scene {
     const falling = p.body.velocity.y > 40;
     const above = p.body.bottom <= e.body.top + 20;
     if (falling && above) {
+      if (this.isRemoteEnemy(e)) {
+        this.sendEnemyHit(e, 1, "stomp");
+        p.bounce();
+        this.hitStop(55);
+        this.hud.flash("Serangan diteruskan ke host");
+        return;
+      }
       e.stomp();
       p.bounce();
       this.coinsCount += 2;
@@ -1523,6 +1703,25 @@ export default class Game extends Phaser.Scene {
       if (!e || !e.alive) continue;
       const eb = new Phaser.Geom.Rectangle(e.body.x, e.body.y, e.body.width, e.body.height);
       if (!Phaser.Geom.Rectangle.Overlaps(box, eb)) continue;
+      if (this.isRemoteEnemy(e) && e.isBoss) {
+        let source = "slash";
+        if (e.kind === 5) {
+          const wp = typeof e.weakPoint === "function" ? e.weakPoint() : { x: e.x, y: e.y - 78 };
+          const weak = new Phaser.Geom.Rectangle(wp.x - 24, wp.y - 24, 48, 48);
+          const behind = (p.x - e.x) * e.dir < 10;
+          source = behind && Phaser.Geom.Rectangle.Overlaps(box, weak) ? "weak" : "blocked";
+          this.popText(
+            source === "weak" ? wp.x : p.x,
+            source === "weak" ? wp.y - 24 : p.y - 60,
+            source === "weak" ? "TITIK LEMAH!" : "SERANG BELAKANG LEHER!",
+            source === "weak" ? "#ffd166" : "#ffb3b3"
+          );
+        }
+        this.sendEnemyHit(e, 1, source);
+        this.hitStop(source === "weak" ? 80 : 60);
+        this.spawnBurst(e.x, e.y - 60, source === "weak" ? 0xffd166 : 0xf6c945, 10);
+        continue;
+      }
       if (e.isBoss) {
         if (e.kind === 5) {
           const wp = typeof e.weakPoint === "function" ? e.weakPoint() : { x: e.x, y: e.y - 78 };
@@ -1602,6 +1801,15 @@ export default class Game extends Phaser.Scene {
     // Di room online, stage dimajukan oleh pemain yang masih hidup.
     if (this.online && !this.isLocalHost && this.isHostAlive()) {
       this.hud.flash("Menunggu host...", 1200);
+      return;
+    }
+    // Satu putaran penuh 5 raja (15 stage) berakhir: TAMAT, lalu Menu.
+    if (this.stage % 15 === 0) {
+      this.victory = true;
+      if (this.online && this.room && typeof this.room.send === "function") {
+        this.room.send({ victory: true });
+      }
+      this.finish(false);
       return;
     }
     this.transitioning = true;
@@ -1745,16 +1953,27 @@ export default class Game extends Phaser.Scene {
     });
   }
 
-  summonMinion(x, kind = 4) {
-    if (!this.enemies || this.enemies.length > 18) return;
-    const y = this.groundYAt(x, GROUND_Y - 20) - 4;
-    const enemy = new Enemy(this, x, y, this.enemies.length, kind);
+  addMinion(x, y, variant, kind, force = false) {
+    if (!force && this.online && !this.isLocalHost && this._netEnemiesReady) return null;
+    const enemy = new Enemy(this, x, y, variant, kind);
+    enemy.netControlled = Boolean(this.online && !this.isLocalHost && this._netEnemiesReady);
     this.enemies.push(enemy);
     this.physics.add.collider(enemy, this.tiles);
-    this.players.forEach((p) => {
-      this.physics.add.overlap(p, enemy, (who, en) => this.onEnemy(who, en), null, this);
-    });
-    this.spawnBurst(x, y - 20, 0x58d6c7, 8);
+    this.physics.add.overlap(enemy, this.hazards, () => this.onEnemyHazard(enemy), null, this);
+    if (this.players) {
+      this.players.forEach((p) => {
+        this.physics.add.overlap(p, enemy, (who, en) => this.onEnemy(who, en), null, this);
+      });
+    }
+    return enemy;
+  }
+
+  summonMinion(x, kind = 4, force = false) {
+    if (!this.enemies || this.enemies.length > 18) return null;
+    const y = this.groundYAt(x, GROUND_Y - 20) - 4;
+    const enemy = this.addMinion(x, y, this.enemies.length, kind, force);
+    if (enemy) this.spawnBurst(x, y - 20, 0x58d6c7, 8);
+    return enemy;
   }
 
   spawnShockwave(boss, dir) {
@@ -1885,6 +2104,17 @@ export default class Game extends Phaser.Scene {
   }
 
   onEnemyAttack(p, e) {
+    if (this.isRemoteEnemy(e)) {
+      this.sendEnemyHit(e, 1, "slash");
+      this.coinsCount += 2;
+      this.quest.enemyKills++;
+      p.gainXp(25);
+      this.hitStop(50);
+      this.spawnBurst(e.x, e.y - 18, 0xf6c945, 12);
+      this.hud.flash("Serangan diteruskan ke host");
+      this.checkQuest();
+      return;
+    }
     if (!e.stomp()) return;
     this.coinsCount += 2;
     this.quest.enemyKills++;
@@ -2028,7 +2258,10 @@ export default class Game extends Phaser.Scene {
     }
 
     // Boss sudah masuk this.enemies, jangan di-update dua kali per frame.
-    this.enemies.forEach((e) => e.update(time));
+    this.enemies.forEach((e) => {
+      if (this.isRemoteEnemy(e)) return;
+      e.update(time);
+    });
 
     this.updateNpc();
     this.magnetCoins();

@@ -66,7 +66,7 @@ export default class ResultScene extends Phaser.Scene {
       .setAlpha(0.16)
       .setBlendMode(Phaser.BlendModes.ADD);
 
-    const heading = r.failed ? "LEVEL GAGAL" : r.victory ? "PETUALANGAN SELESAI!" : "LEVEL SELESAI!";
+    const heading = r.failed ? "LEVEL GAGAL" : r.victory ? "TAMAT!" : "LEVEL SELESAI!";
     this.add
       .text(cx, 46, heading, {
         fontFamily: '"Press Start 2P", monospace',
@@ -224,18 +224,22 @@ export default class ResultScene extends Phaser.Scene {
   }
 
   playAgain() {
-    if (this.roomCode) {
-      this.scene.start("Menu", { room: this.roomCode });
+    // Tamat selalu kembali ke awal (Menu), termasuk dari room.
+    if (this.result.victory || !this.roomCode) {
+      this.scene.start("Menu");
       return;
     }
-    this.scene.start("Game", { levelCode: this.levelCode });
+    this.scene.start("Menu", { room: this.roomCode });
   }
 
   buildButtons(cx) {
     const y = 322;
-    this.btn(cx - 190, y, 180, this.roomCode ? "MASUK ROOM" : "MAIN LAGI", 0x2f6fb5, () =>
-      this.playAgain()
-    );
+    const label = this.result.victory
+      ? "KE MENU"
+      : this.roomCode
+      ? "MASUK ROOM"
+      : "MAIN LAGI";
+    this.btn(cx - 190, y, 180, label, 0x2f6fb5, () => this.playAgain());
     this.btn(cx, y, 180, "LEADERBOARD", 0x51427f, () => this.loadLeaderboard());
     this.btn(cx + 190, y, 180, "MENU", 0x8a5a33, () => this.scene.start("Menu"));
   }

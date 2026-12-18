@@ -119,7 +119,7 @@ export default class Enemy extends Phaser.Physics.Arcade.Sprite {
         // Skeleton adalah archer: berhenti di jarak tertentu lalu menembak.
         if (this.kind === 2 && Math.abs(dx) > 120 && Math.abs(dx) < 360 && time > this.nextShotAt) {
           this.setVelocityX(0);
-          this.nextShotAt = time + 1700;
+          this.nextShotAt = time + 1700 / Math.max(1, this.speedScale);
           this.playAction("attack", true);
           this.actionUntil = time + 480;
           if (typeof this.scene.spawnProjectile === "function") {

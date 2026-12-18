@@ -58,6 +58,9 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
     stage: 1,
     alive: true,
     playing: false,
+    victory: false,
+    enemies: [],
+    hits: [],
     joinedAt: Date.now(),
     ts: Date.now(),
   });
@@ -116,6 +119,9 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
         stage: p.stage,
         alive: p.alive !== false,
         playing: p.playing === true,
+        victory: p.victory === true,
+        enemies: Array.isArray(p.enemies) ? p.enemies : [],
+        hits: Array.isArray(p.hits) ? p.hits : [],
       })),
       you: clientId,
     };
@@ -126,6 +132,7 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
     me.ts = Date.now();
     me.playing = Boolean(started);
     client.publish(`${base}/state/${clientId}`, JSON.stringify(me), { qos: 0 });
+    me.hits = [];
     lastPublish = me.ts;
   };
 
@@ -257,8 +264,11 @@ export function createRoomConnection({ code, username, token, onState, onStart, 
     },
     send(state) {
       if (!state || typeof state !== "object") return;
-      for (const key of ["x", "y", "flip", "stage", "alive"]) {
+      for (const key of ["x", "y", "flip", "stage", "alive", "victory", "enemies"]) {
         if (state[key] !== undefined) me[key] = state[key];
+      }
+      if (Array.isArray(state.hits)) {
+        me.hits = me.hits.concat(state.hits).slice(-16);
       }
       const now = Date.now();
       if (now - lastPublish < 80) return;

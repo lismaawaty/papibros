@@ -152,8 +152,18 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
     return CHARGE_SPEED[this.phase - 1] * this.speedScale;
   }
 
+  // Mengamuk: skill makin cepat tiap fase (1 → 2 → 3).
+  get skillScale() {
+    return 1 + (this.phase - 1) * 0.28;
+  }
+
   update(time) {
-    if (!this.alive) return;
+    if (!this.alive || this.netControlled) return;
+    const worldW = this.scene.worldWidth || 2000;
+    if (this.x < 40 || this.x > worldW - 40 || this.y > this.scene.scale.height + 80) {
+      if (typeof this.scene.recoverBoss === "function") this.scene.recoverBoss(this);
+      return;
+    }
     this.bar.setPosition(this.x, this.y - this.barOffset);
 
     if (time >= this.actionUntil) {
@@ -171,9 +181,9 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
       this.scene.spawnBurst(this.x, this.y - 60, 0xff5f7e, 18);
     }
 
-    // Raja zombie menyembuhkan 1 bar (1/12 HP) tiap 4 detik.
+    // Raja zombie menyembuhkan 1 bar (1/12 HP); makin mengamuk makin cepat.
     if (this.kind === 3 && time > this.lastHealAt) {
-      this.lastHealAt = time + 4000;
+      this.lastHealAt = time + [4000, 3000, 2200][this.phase - 1];
       if (this.hp < this.maxHp) {
         this.hp = Math.min(this.maxHp, this.hp + this.maxHp / 12);
         this.syncBar();
@@ -190,7 +200,21 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
     }
     this.setAngle(0);
 
-    const target = this.scene.nearestPlayer(this.x, this.y);
+    let target = this.scene.nearestPlayer(this.x, this.y);
+    // Jangan mengejar pemain yang sudah tumbang sampai keluar layar.
+    if (target && target.isDead) {
+      const living = (this.scene.players || []).find((p) => p && !p.isDead && p.active);
+      if (living) {
+        target = living;
+      } else if (this.scene.remotePlayers) {
+        for (const entry of this.scene.remotePlayers.values()) {
+          if (entry && entry.sprite && entry.sprite.active && entry.alive !== false) {
+            target = entry.sprite;
+            break;
+          }
+        }
+      }
+    }
     if (!target) return;
     const dx = target.x - this.x;
     if (this.kind === 5) {
@@ -223,7 +247,7 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
 
       // Raja tulang menyerang dengan pedang, bukan panah.
       if (this.kind === 2 && onFloor && time > this.lastShotAt && Math.abs(dx) < 190) {
-        this.lastShotAt = time + 1550;
+        this.lastShotAt = time + 1550 / this.skillScale;
         this.playAnim("attack", true);
         this.actionUntil = time + 430;
         this.scene.spawnSwordSlash(this, this.dir);
@@ -238,7 +262,7 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
           this.lastBreathAt = time + 500;
         }
         if (time > this.lastBreathAt && Math.abs(dx) < 620) {
-          this.lastBreathAt = time + (Math.abs(dx) > 300 ? 2600 : 3400);
+          this.lastBreathAt = time + (Math.abs(dx) > 300 ? 2600 : 3400) / this.skillScale;
           this.playAnim("special", true);
           this.actionUntil = time + 620;
           this.scene.hud.flash("NAGA MENYEMBUR — DODGE!", 900);
@@ -259,7 +283,7 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
 
       const shockEvery = [0, 4200, 2900, 1900][this.phase];
       if (onFloor && time > this.lastShockAt && Math.abs(dx) < 420 && this.kind !== 5) {
-        this.lastShockAt = time + shockEvery;
+        this.lastShockAt = time + shockEvery / this.skillScale;
         this.scene.spawnShockwave(this, this.dir);
       }
     } else {
@@ -284,7 +308,7 @@ export default class Boss extends Phaser.Physics.Arcade.Sprite {
 
     // Raja slime memanggil minion setiap kali terkena serangan.
     if (this.kind === 4 && this.hp > 0) {
-      const n = 1 + (this.phase >= 3 ? 1 : 0);
+      const n = 1 + (this.phase >= 2 ? 1 : 0) + (this.phase >= 3 ? 1 : 0);
       for (let i = 0; i < n; i++) {
         const side = i % 2 === 0 ? -1 : 1;
         if (typeof this.scene.summonMinion === "function") {
