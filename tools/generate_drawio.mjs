@@ -89,25 +89,25 @@ const diagrams = [
     edges: [
       ["start", "menu", ""],
       ["menu", "login", ""],
-      ["login", "mode", "sudah login", null, { lane: 210, side: "right" }],
-      ["login", "daftar", "belum", null, { lane: 20, side: "left" }],
+      ["login", "mode", "sudah login", null, { lane: 210, side: "right", labelX: 26, labelY: -16 }],
+      ["login", "daftar", "belum", null, { lane: 20, side: "left", labelX: -26, labelY: 16 }],
       ["daftar", "mode", "selesai", null, { lane: 200, side: "right" }],
-      ["mode", "solo", "solo", null, { lane: 195, side: "right" }],
-      ["mode", "room", "online", null, { lane: 25, side: "left" }],
+      ["mode", "solo", "solo", null, { lane: 195, side: "right", labelX: 26, labelY: -14 }],
+      ["mode", "room", "online", null, { lane: 25, side: "left", labelX: -26, labelY: 14 }],
       ["solo", "setup", "", null, { lane: 225, side: "right" }],
       ["room", "setup", "", null, { lane: 240, side: "right" }],
       ["setup", "input", ""],
-      ["input", "touch", "sentuh", null, { lane: 490, side: "right" }],
-      ["input", "key", "keyboard", null, { lane: 215, side: "left" }],
+      ["input", "touch", "sentuh", null, { lane: 490, side: "right", labelX: 26, labelY: -14 }],
+      ["input", "key", "keyboard", null, { lane: 215, side: "left", labelX: -26, labelY: 14 }],
       ["touch", "loop", "", null, { lane: 525, side: "right" }],
       ["key", "loop", "", null, { lane: 540, side: "right" }],
       ["loop", "hp", "", null, { lane: 780, side: "right" }],
-      ["hp", "down", "ya, online dan sisa bangkit", null, { lane: 795, side: "right" }],
-      ["hp", "loop", "tidak, masih hidup", null, { lane: 505, side: "left" }],
+      ["hp", "down", "ya, online dan sisa bangkit", null, { lane: 795, side: "right", labelX: 30, labelY: -18 }],
+      ["hp", "loop", "tidak, masih hidup", null, { lane: 505, side: "left", labelX: -30, labelY: 18 }],
       ["down", "loop", "auto 3s / ketuk tombol", null, { lane: 805, side: "right" }],
       ["loop", "quest", "", null, { lane: 785, side: "right" }],
-      ["quest", "tamat", "ya, stage kelipatan 15", null, { lane: 810, side: "right" }],
-      ["quest", "loop", "belum, lanjut main", null, { lane: 515, side: "left" }],
+      ["quest", "tamat", "ya, stage kelipatan 15", null, { lane: 810, side: "right", labelX: 30, labelY: -18 }],
+      ["quest", "loop", "belum, lanjut main", null, { lane: 515, side: "left", labelX: -30, labelY: 18 }],
       ["tamat", "result", "", null, { lane: 1060, side: "right" }],
       ["result", "menu2", "", null, { lane: 1070, side: "right" }],
       ["menu2", "start", "mulai lagi", null, { lane: 8, side: "left" }],
@@ -299,7 +299,9 @@ function buildDiagram(diagram) {
     if (label) {
       edgeStyle += "labelBackgroundColor=#ffffff;labelBorderColor=#0b1221;fontColor=#0b1221;fontSize=11;";
     }
-    let geometry = `<mxGeometry relative="1" as="geometry" />`;
+    const labelX = opts.labelX ?? 0;
+    const labelY = opts.labelY ?? -18 + (index % 5) * 12;
+    let geometry = `<mxGeometry x="${Math.round(labelX)}" y="${Math.round(labelY)}" relative="1" as="geometry" />`;
     if (sn && tn) {
       const sy = sn.y + sn.h / 2;
       const ty = tn.y + tn.h / 2;
@@ -343,7 +345,7 @@ function buildDiagram(diagram) {
       const points = [[lane, sy], [lane, ty]];
       edgeStyle += `exitX=${exitX};exitY=0.5;entryX=${entryX};entryY=0.5;`;
       geometry =
-        `<mxGeometry relative="1" as="geometry"><Array as="points">` +
+        `<mxGeometry x="${Math.round(labelX)}" y="${Math.round(labelY)}" relative="1" as="geometry"><Array as="points">` +
         points.map(([x, y]) => `<mxPoint x="${Math.round(x)}" y="${Math.round(y)}" />`).join("") +
         `</Array></mxGeometry>`;
     }
