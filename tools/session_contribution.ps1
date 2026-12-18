@@ -73,4 +73,7 @@ if ($LASTEXITCODE -ne 0) {
   Write-Host "marcel957/lectures-code sudah tidak punya perubahan baru."
 }
 
+# 6. Kembalikan akun aktif ke lismaawaty setelah selesai.
+Use-GhAccount $lismaUser
 Set-Location $repo
+Write-Host "Akun GitHub aktif kembali: $lismaUser"
