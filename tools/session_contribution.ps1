@@ -47,7 +47,8 @@ if ($account -ne $marcelUser) {
 }
 
 $email = ""
-try { $email = (& $gh api user --jq .email 2>$null) } catch {}
+try { $email = (& git -C $marcelClone log --format='%ae' --author=$marcelUser -1 2>$null) } catch {}
+if (-not $email) { try { $email = (& $gh api user --jq .email 2>$null) } catch {} }
 if (-not $email) { $email = "$marcelUser@users.noreply.github.com" }
 
 # 5. Commit + push ke marcel957/lectures-code dengan author marcel957.
