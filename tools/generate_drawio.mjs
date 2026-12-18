@@ -89,28 +89,28 @@ const diagrams = [
     edges: [
       ["start", "menu", ""],
       ["menu", "login", ""],
-      ["login", "mode", "sudah login"],
-      ["login", "daftar", "belum"],
-      ["daftar", "mode", "selesai"],
-      ["mode", "solo", "solo"],
-      ["mode", "room", "online"],
-      ["solo", "setup", ""],
-      ["room", "setup", ""],
+      ["login", "mode", "sudah login", null, { lane: 210, side: "right" }],
+      ["login", "daftar", "belum", null, { lane: 20, side: "left" }],
+      ["daftar", "mode", "selesai", null, { lane: 200, side: "right" }],
+      ["mode", "solo", "solo", null, { lane: 195, side: "right" }],
+      ["mode", "room", "online", null, { lane: 25, side: "left" }],
+      ["solo", "setup", "", null, { lane: 225, side: "right" }],
+      ["room", "setup", "", null, { lane: 240, side: "right" }],
       ["setup", "input", ""],
-      ["input", "touch", "sentuh"],
-      ["input", "key", "keyboard"],
-      ["touch", "loop", ""],
-      ["key", "loop", ""],
-      ["loop", "hp", ""],
-      ["hp", "down", "ya, online dan sisa bangkit"],
-      ["hp", "loop", "tidak, masih hidup"],
-      ["down", "loop", "auto 3s / ketuk tombol"],
-      ["loop", "quest", ""],
-      ["quest", "tamat", "ya, stage kelipatan 15"],
-      ["quest", "loop", "belum, lanjut main"],
-      ["tamat", "result", ""],
-      ["result", "menu2", ""],
-      ["menu2", "start", "mulai lagi"],
+      ["input", "touch", "sentuh", null, { lane: 490, side: "right" }],
+      ["input", "key", "keyboard", null, { lane: 215, side: "left" }],
+      ["touch", "loop", "", null, { lane: 525, side: "right" }],
+      ["key", "loop", "", null, { lane: 540, side: "right" }],
+      ["loop", "hp", "", null, { lane: 780, side: "right" }],
+      ["hp", "down", "ya, online dan sisa bangkit", null, { lane: 795, side: "right" }],
+      ["hp", "loop", "tidak, masih hidup", null, { lane: 505, side: "left" }],
+      ["down", "loop", "auto 3s / ketuk tombol", null, { lane: 805, side: "right" }],
+      ["loop", "quest", "", null, { lane: 785, side: "right" }],
+      ["quest", "tamat", "ya, stage kelipatan 15", null, { lane: 810, side: "right" }],
+      ["quest", "loop", "belum, lanjut main", null, { lane: 515, side: "left" }],
+      ["tamat", "result", "", null, { lane: 1060, side: "right" }],
+      ["result", "menu2", "", null, { lane: 1070, side: "right" }],
+      ["menu2", "start", "mulai lagi", null, { lane: 8, side: "left" }],
     ],
   },
   {
@@ -292,47 +292,55 @@ function buildDiagram(diagram) {
     );
   }
   const nodeMap = new Map(diagram.nodes.map((node) => [node.id, node]));
-  diagram.edges.forEach(([source, target, label, kind], index) => {
+  diagram.edges.forEach(([source, target, label, kind, opts = {}], index) => {
     const sn = nodeMap.get(source);
     const tn = nodeMap.get(target);
     let edgeStyle = kind === "dashed" ? STYLE.dashed : STYLE.edge;
+    if (label) {
+      edgeStyle += "labelBackgroundColor=#ffffff;labelBorderColor=#0b1221;fontColor=#0b1221;fontSize=11;";
+    }
     let geometry = `<mxGeometry relative="1" as="geometry" />`;
     if (sn && tn) {
       const sy = sn.y + sn.h / 2;
       const ty = tn.y + tn.h / 2;
-      const sameColumn = Math.abs(tn.x - sn.x) < 1;
-      const goRight = tn.x >= sn.x;
-      const offset = (index % 2) * 8;
-      let exitX = goRight ? 1 : 0;
-      let entryX = goRight ? 0 : 1;
+      let exitX;
+      let entryX;
       let lane;
-      if (sameColumn) {
-        const rightMost = Math.max(sn.x + sn.w, tn.x + tn.w);
-        lane = rightMost + 20 + offset;
-        exitX = 1;
-        entryX = 1;
+      if (opts.lane !== undefined) {
+        lane = opts.lane;
+        exitX = opts.side === "left" ? 0 : 1;
+        entryX = opts.side === "left" ? 0 : 1;
       } else {
-        const sourceEdgeX = goRight ? sn.x + sn.w : sn.x;
-        const targetEdgeX = goRight ? tn.x : tn.x + tn.w;
-        const bandNodes = diagram.nodes.filter(
-          (n) =>
-            n.id !== source &&
-            n.id !== target &&
-            n.x >= Math.min(sn.x, tn.x) &&
-            n.x <= Math.max(sn.x, tn.x)
-        );
-        if (goRight) {
-          const maxRight = Math.max(sourceEdgeX, ...bandNodes.map((n) => n.x + n.w));
-          lane = Math.min(maxRight + 15 + offset, targetEdgeX - 20);
+        const sameColumn = Math.abs(tn.x - sn.x) < 1;
+        const goRight = tn.x >= sn.x;
+        const offset = (index % 2) * 8;
+        exitX = goRight ? 1 : 0;
+        entryX = goRight ? 0 : 1;
+        if (sameColumn) {
+          const rightMost = Math.max(sn.x + sn.w, tn.x + tn.w);
+          lane = rightMost + 20 + offset;
+          exitX = 1;
+          entryX = 1;
         } else {
-          const minLeft = Math.min(sourceEdgeX, ...bandNodes.map((n) => n.x));
-          lane = Math.max(minLeft - 15 - offset, targetEdgeX + 20);
+          const sourceEdgeX = goRight ? sn.x + sn.w : sn.x;
+          const targetEdgeX = goRight ? tn.x : tn.x + tn.w;
+          const bandNodes = diagram.nodes.filter(
+            (n) =>
+              n.id !== source &&
+              n.id !== target &&
+              n.x >= Math.min(sn.x, tn.x) &&
+              n.x <= Math.max(sn.x, tn.x)
+          );
+          if (goRight) {
+            const maxRight = Math.max(sourceEdgeX, ...bandNodes.map((n) => n.x + n.w));
+            lane = Math.min(maxRight + 15 + offset, targetEdgeX - 20);
+          } else {
+            const minLeft = Math.min(sourceEdgeX, ...bandNodes.map((n) => n.x));
+            lane = Math.max(minLeft - 15 - offset, targetEdgeX + 20);
+          }
         }
       }
-      const points = [
-        [lane + (goRight ? offset : -offset), sy],
-        [lane + (goRight ? offset : -offset), ty],
-      ];
+      const points = [[lane, sy], [lane, ty]];
       edgeStyle += `exitX=${exitX};exitY=0.5;entryX=${entryX};entryY=0.5;`;
       geometry =
         `<mxGeometry relative="1" as="geometry"><Array as="points">` +
