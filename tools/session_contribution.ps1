@@ -6,8 +6,8 @@ $ErrorActionPreference = "Continue"
 
 $repo        = Split-Path -Parent $PSScriptRoot
 $umlRepo     = Join-Path $repo "docs\uml"
-$umlDrive    = "D:\uml"
-$marcelClone = "D:\uml-repos\lectures-code"
+$umlDrive    = Join-Path $repo "uml"
+$marcelClone = Join-Path $repo "mirror\lectures-code"
 $gh          = "C:\Program Files\GitHub CLI\gh.exe"
 $marcelUser  = "marcel957"
 $lismaUser   = "lismaawaty"

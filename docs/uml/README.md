@@ -58,7 +58,7 @@ tools\session_contribution.bat "Ringkasan sesi"
 Script ini:
 
 1. Menambah baris ke `docs/uml/SESSION_LOG.md`.
-2. Menyalin seluruh folder UML ke `D:\uml`.
+2. Menyalin seluruh folder UML ke `D:\papibros\uml`.
 3. Commit + push ke `lismaawaty/papibros` dengan author `lismaawaty`.
 4. Commit + push ke `marcel957/lectures-code` dengan author `marcel957` agar contribution bertambah di akun tersebut.
 5. Repo `marcel957/lectures-code` kini menjadi mirror seluruh source yang ter-track (frontend, backend, tools, docs, aset), bukan hanya UML. File yang diabaikan git (`.env`, kunci, `node_modules`, `dist`) tidak ikut disalin.
@@ -72,4 +72,5 @@ gh auth setup-git
 ```
 
 Lalu ulangi script. Setelah selesai, boleh kembali ke `lismaawaty` dengan `gh auth switch --user lismaawaty`.
+
 
