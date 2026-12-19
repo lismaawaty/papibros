@@ -2,6 +2,13 @@
   {
     "name": "demo",
     "stage": 15,
+    "score": 2990,
+    "coins": 299,
+    "time_ms": 423936
+  },
+  {
+    "name": "demo",
+    "stage": 15,
     "score": 2710,
     "coins": 271,
     "time_ms": 486831
@@ -61,12 +68,5 @@
     "score": 490,
     "coins": 49,
     "time_ms": 125166
-  },
-  {
-    "name": "demo",
-    "stage": 3,
-    "score": 490,
-    "coins": 49,
-    "time_ms": 325233
   }
 ]
